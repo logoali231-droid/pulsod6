@@ -15,8 +15,13 @@ export function usePersistentState<T>(key: string, initial: T, migrate?: (value:
   useEffect(() => {
     try {
       localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      /* storage cheio: ignora */
+    } catch (err) {
+      /* storage cheio ou bloqueado: avisa a interface em vez de falhar calado */
+      try {
+        window.dispatchEvent(new CustomEvent('pulso:storage-full', { detail: { key, error: String(err) } }));
+      } catch {
+        /* sem window (teste/SSR) */
+      }
     }
   }, [key, value]);
 

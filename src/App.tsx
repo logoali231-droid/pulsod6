@@ -10,7 +10,9 @@ import Dice from './views/Dice';
 import Session from './views/Session';
 import Mesa from './views/Mesa';
 import InstallApp from './components/InstallApp';
+import ErrorBoundary from './components/ErrorBoundary';
 import { applyTheme } from './lib/theme';
+import { defesa, iniciativa, vitMax } from './lib/rules';
 
 export type Tab = 'fichas' | 'combate' | 'encontros' | 'compendio' | 'dados' | 'sessao' | 'mesa';
 
@@ -35,6 +37,15 @@ export default function App() {
   const [encounters, setEncounters] = usePersistentState<Encounter[]>('pulso.encounters.v1', []);
   const [entries, setEntries] = usePersistentState<CompendiumEntry[]>('pulso.compendium.v1', DEFAULT_ENTRIES);
   const [narrator, setNarrator] = usePersistentState<boolean>('pulso.narrator', false);
+  const [storageFull, setStorageFull] = useState(false);
+
+  useEffect(() => {
+    function onFull() {
+      setStorageFull(true);
+    }
+    window.addEventListener('pulso:storage-full', onFull);
+    return () => window.removeEventListener('pulso:storage-full', onFull);
+  }, []);
 
   useEffect(() => {
     try {
@@ -43,11 +54,17 @@ export default function App() {
     } catch {
       applyTheme('Cyberpunk');
     }
-    localStorage.setItem('pulso.lastSeen', String(Date.now()));
+    try {
+      localStorage.setItem('pulso.lastSeen', String(Date.now()));
+    } catch {
+      /* storage cheio ou bloqueado */
+    }
   }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    // Mantém a aba ativa visível quando a barra de abas rola na horizontal.
+    document.querySelector('.mobile-nav button.active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }, [tab]);
 
   return (
@@ -89,6 +106,18 @@ export default function App() {
           </div>
         </header>
         <InstallApp />
+        {storageFull && (
+          <div className="storage-warn" role="alert">
+            <span>
+              O armazenamento deste aparelho está cheio. As últimas mudanças podem não ter sido
+              salvas. Exporte um backup na aba Mesa e libere espaço.
+            </span>
+            <button className="btn sm ghost" onClick={() => setStorageFull(false)}>
+              Ok
+            </button>
+          </div>
+        )}
+        <ErrorBoundary key={tab}>
         {tab === 'fichas' && (
           <Sheets
             chars={chars}
@@ -127,6 +156,7 @@ export default function App() {
           <Session chars={chars} setChars={setChars} narrator={narrator} setNarrator={setNarrator} />
         )}
         {tab === 'mesa' && <Mesa chars={chars} setChars={setChars} />}
+        </ErrorBoundary>
       </main>
 
       <nav className="mobile-nav">
@@ -157,17 +187,17 @@ function combatFromCharacter(c: Character): Combat {
       {
         id: `cb_${Date.now()}`,
         name: c.name,
-        init: c.attrs.agilidade + c.attrs.mente,
+        init: iniciativa(c),
         vit: c.vit,
-        vitMax: c.vitMaxOverride ?? 5 + c.attrs.corpo * 2,
-        defesa: c.attrs.agilidade,
+        vitMax: vitMax(c),
+        defesa: defesa(c),
         pool: Math.max(1, c.attrs.corpo + (c.skills.luta ?? 0)),
         ameaca: 0,
         reducao: c.armorReducao,
         conditions: [],
         isPC: !c.npc,
         characterId: c.id,
-        info: c.npc ? `NPC · Defesa ${c.attrs.agilidade}` : `PC · Defesa ${c.attrs.agilidade}`,
+        info: c.npc ? `NPC · Defesa ${defesa(c)}` : `PC · Defesa ${defesa(c)}`,
       },
     ],
   };
@@ -177,7 +207,8 @@ function combatFromEncounter(enc: Encounter): Combat {
   const combatants = enc.enemies.map((en, i) => ({
     id: `cb_${Date.now()}_${i}`,
     name: en.name,
-    init: en.pool,
+    // Iniciativa é Agi + Men; inimigo não tem atributos, então usa en.init se existir, senão o pool como aproximação.
+    init: en.init ?? en.pool,
     vit: en.vit,
     vitMax: en.vitMax,
     defesa: en.defesa,

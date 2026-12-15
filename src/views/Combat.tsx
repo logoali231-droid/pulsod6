@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Character, Combat, Combatant } from '../types';
-import { CONDITIONS, applyDamage, estado } from '../lib/rules';
+import { CONDITIONS, applyDamage, defesa, estado, iniciativa, vitMax } from '../lib/rules';
 import { clamp, uid } from '../lib/dice';
 
 interface Props {
@@ -62,21 +62,21 @@ export default function CombatView({ combat, setCombat, chars, setChars, narrato
   }
 
   function importCharacter(c: Character) {
-    const max = c.vitMaxOverride ?? 5 + c.attrs.corpo * 2;
+    const max = vitMax(c);
     addCombatant({
       id: uid('cb'),
       name: c.name,
-      init: c.attrs.agilidade + c.attrs.mente,
+      init: iniciativa(c),
       vit: c.vit,
       vitMax: max,
-      defesa: c.attrs.agilidade,
+      defesa: defesa(c),
       pool: Math.max(1, c.attrs.corpo + (c.skills.luta ?? 0)),
       ameaca: 0,
       reducao: c.armorReducao,
       conditions: c.estabilizado ? ['Estabilizado'] : [],
       isPC: !c.npc,
       characterId: c.id,
-      info: `${c.npc ? 'NPC' : 'PC'} · Def ${c.attrs.agilidade}`,
+      info: `${c.npc ? 'NPC' : 'PC'} · Def ${defesa(c)}`,
     });
   }
 

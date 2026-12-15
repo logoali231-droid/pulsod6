@@ -167,6 +167,8 @@ export interface Enemy {
   archetype: Archetype;
   subtype: string;
   pool: number;
+  /** Iniciativa própria. Inimigo não tem atributos; sem este campo o combate usa o pool como aproximação. */
+  init?: number;
   defesa: number;
   vit: number;
   vitMax: number;

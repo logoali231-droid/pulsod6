@@ -1,4 +1,5 @@
-const CACHE = 'pulso-d6-v3';
+const CACHE = 'pulso-d6-v4';
+const MAX_ENTRIES = 80;
 const SHELL = [
   './',
   './index.html',
@@ -12,8 +13,35 @@ const SHELL = [
   './favicon-32.png',
 ];
 
+/* Cache limitado: descarta os itens mais antigos acima do limite. */
+async function trimCache(max) {
+  try {
+    const cache = await caches.open(CACHE);
+    const reqs = await cache.keys();
+    while (reqs.length > max) {
+      const old = reqs.shift();
+      if (old) await cache.delete(old);
+    }
+  } catch {
+    /* ignora */
+  }
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      // Um recurso que falhe (404, rede) não impede a instalação do service worker.
+      await Promise.allSettled(
+        SHELL.map((url) =>
+          cache.add(url).catch(() => {
+            /* sem este item no cache */
+          })
+        )
+      );
+      await self.skipWaiting();
+    })()
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -39,7 +67,13 @@ self.addEventListener('fetch', (event) => {
       .then((res) => {
         if (res && res.ok && res.type === 'basic') {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
+          caches
+            .open(CACHE)
+            .then((c) => c.put(req, copy))
+            .then(() => trimCache(MAX_ENTRIES))
+            .catch(() => {
+              /* cache indisponível */
+            });
         }
         return res;
       })

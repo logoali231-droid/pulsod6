@@ -3,6 +3,10 @@
 
 O desenho é feito em 2048 px e reduzido com LANCZOS, o que deixa as bordas
 limpas nos tamanhos pequenos usados pela tela inicial.
+
+Dependência: Pillow (veja scripts/requirements.txt).
+Uso: python3 scripts/make-icons.py  (grava os PNGs em public/)
+O public/icon.svg é escrito à mão e não é gerado por este script.
 """
 from PIL import Image, ImageDraw, ImageFilter
 import os

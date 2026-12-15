@@ -23,7 +23,7 @@ function diasDesde(ts: number | null): string {
 export default function Mesa({ chars, setChars }: Props) {
   const [theme, setTheme] = useTheme();
   const [lastBackup, setLastBackup] = usePersistentState<number | null>('pulso.lastBackup', null);
-  const [ultimaSessao, setUltimaSessao] = useState<number | null>(() => {
+  const [ultimaSessao] = useState<number | null>(() => {
     const raw = localStorage.getItem('pulso.lastSeen');
     return raw ? Number(raw) : null;
   });

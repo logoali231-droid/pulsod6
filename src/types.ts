@@ -38,6 +38,65 @@ export interface SheetTemplate {
   fields: { id: string; label: string }[];
 }
 
+export interface AtivosBase {
+  defesa: number;
+  recurso: number;
+  oficina: number;
+  alcance: number;
+}
+
+export interface AtivosDominio {
+  agentes: number;
+  bens: number;
+  influencia: number;
+  recursos: number;
+}
+
+export interface BaseState {
+  ativos: AtivosBase;
+  fila: { id: string; label: string; done: boolean }[];
+}
+
+export interface DominioState {
+  ativos: AtivosDominio;
+  /** Ações já usadas neste Período (6 no total). */
+  periodo: string[];
+}
+
+export interface VeiculoState {
+  nome: string;
+  integridade: number;
+  blindagem: number;
+  /** 0 Colado, 1 Perto, 2 Longe, 3 Fugiu. */
+  zona: number;
+}
+
+export interface Pista {
+  id: string;
+  text: string;
+  achada: boolean;
+}
+
+export interface Relogio {
+  id: string;
+  /** Módulo dono do relógio (investigacao, espionagem, fluxo). */
+  module: ModuleKey;
+  name: string;
+  /** 0 a 6. */
+  value: number;
+}
+
+export interface PainelState {
+  base: BaseState;
+  dominio: DominioState;
+  veiculo: VeiculoState;
+  pistas: Pista[];
+  relogios: Relogio[];
+  receitas: string[];
+  /** Reserva de comida: 0 = +1 Fadiga por dia. */
+  comida: number;
+}
+
 export type ModuleKey =
   | 'magia'
   | 'cibernetica'
@@ -88,6 +147,8 @@ export interface Character {
   lacosTemp: number;
   /** Rituais conhecidos, comprados com XP no módulo de Magia. */
   rituals: string[];
+  /** Painéis com mais de um número: Base, Domínio, Veículo, pistas, relógios, cozinha. */
+  paineis: PainelState;
   /** Módulos opcionais ligados neste personagem. */
   modules: Partial<Record<ModuleKey, boolean>>;
   /** Valor de cada módulo ligado (Mística, Implantes, Nível, Estoque…). */

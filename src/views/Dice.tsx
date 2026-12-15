@@ -4,6 +4,7 @@ import { SKILLS, ATTRS, ATTR_NAMES } from '../data/rules';
 import { DIFICULDADES, rollFormula, rollPool, clamp } from '../lib/dice';
 import type { PoolResult } from '../lib/dice';
 import { attrPointsSpent, skillPoolWith, specializationsFor } from '../lib/rules';
+import { mesh } from '../lib/lan';
 
 interface OpposedResult {
   mine: PoolResult;
@@ -84,7 +85,18 @@ export default function Dice({ chars }: Props) {
   }
 
   function push(label: string, detail: string, ok?: boolean) {
-    setHistory((h) => [{ id: `${Date.now()}_${Math.random()}`, label, detail, ok }, ...h].slice(0, 25));
+    const id = `${Date.now()}_${Math.random()}`;
+    setHistory((h) => [{ id, label, detail, ok }, ...h].slice(0, 25));
+    // Se a mesa estiver ligada na rede, o rolo aparece no mural de todos.
+    mesh.send({
+      type: 'roll',
+      id,
+      author: char?.name ?? 'A mesa',
+      label,
+      detail,
+      ok: ok ?? true,
+      at: Date.now(),
+    });
   }
 
   function roll() {

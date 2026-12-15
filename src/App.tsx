@@ -8,9 +8,11 @@ import Encounters from './views/Encounters';
 import Compendium from './views/Compendium';
 import Dice from './views/Dice';
 import Session from './views/Session';
+import Mesa from './views/Mesa';
 import InstallApp from './components/InstallApp';
+import { applyTheme } from './lib/theme';
 
-export type Tab = 'fichas' | 'combate' | 'encontros' | 'compendio' | 'dados' | 'sessao';
+export type Tab = 'fichas' | 'combate' | 'encontros' | 'compendio' | 'dados' | 'sessao' | 'mesa';
 
 const TABS: { key: Tab; label: string; ico: string }[] = [
   { key: 'fichas', label: 'Fichas', ico: '📜' },
@@ -19,6 +21,7 @@ const TABS: { key: Tab; label: string; ico: string }[] = [
   { key: 'compendio', label: 'Compêndio', ico: '📖' },
   { key: 'dados', label: 'Dados', ico: '🎲' },
   { key: 'sessao', label: 'Sessão', ico: '🛰️' },
+  { key: 'mesa', label: 'Mesa', ico: '🗂️' },
 ];
 
 export default function App() {
@@ -31,6 +34,17 @@ export default function App() {
   const [combat, setCombat] = usePersistentState<Combat | null>('pulso.combat.v1', null);
   const [encounters, setEncounters] = usePersistentState<Encounter[]>('pulso.encounters.v1', []);
   const [entries, setEntries] = usePersistentState<CompendiumEntry[]>('pulso.compendium.v1', DEFAULT_ENTRIES);
+  const [narrator, setNarrator] = usePersistentState<boolean>('pulso.narrator', false);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('pulso.theme');
+      applyTheme(raw ? (JSON.parse(raw) as string) : 'Cyberpunk');
+    } catch {
+      applyTheme('Cyberpunk');
+    }
+    localStorage.setItem('pulso.lastSeen', String(Date.now()));
+  }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -40,7 +54,7 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">d6</div>
+          <img className="brand-mark" src="./icon-192.png" alt="" width={42} height={42} />
           <div>
             <h1>PULSO d6</h1>
             <span>Companheiro de mesa</span>
@@ -51,9 +65,10 @@ export default function App() {
             key={t.key}
             className={`nav-btn ${tab === t.key ? 'active' : ''}`}
             onClick={() => setTab(t.key)}
+            aria-current={tab === t.key ? 'page' : undefined}
           >
             <span className="ico">{t.ico}</span>
-            {t.label}
+            <span className="lbl">{t.label}</span>
           </button>
         ))}
         <div className="sidebar-foot">
@@ -66,6 +81,13 @@ export default function App() {
       </aside>
 
       <main className="main">
+        <header className="mobile-head">
+          <img src="./icon-192.png" alt="" width={30} height={30} />
+          <div className="mobile-brand">
+            <strong>PULSO d6</strong>
+            <span>{TABS.find((t) => t.key === tab)?.label}</span>
+          </div>
+        </header>
         <InstallApp />
         {tab === 'fichas' && (
           <Sheets
@@ -78,7 +100,14 @@ export default function App() {
           />
         )}
         {tab === 'combate' && (
-          <CombatView combat={combat} setCombat={setCombat} chars={chars} setChars={setChars} />
+          <CombatView
+            combat={combat}
+            setCombat={setCombat}
+            chars={chars}
+            setChars={setChars}
+            narrator={narrator}
+            setNarrator={setNarrator}
+          />
         )}
         {tab === 'encontros' && (
           <Encounters
@@ -94,7 +123,10 @@ export default function App() {
         )}
         {tab === 'compendio' && <Compendium entries={entries} setEntries={setEntries} />}
         {tab === 'dados' && <Dice chars={chars} />}
-        {tab === 'sessao' && <Session chars={chars} setChars={setChars} />}
+        {tab === 'sessao' && (
+          <Session chars={chars} setChars={setChars} narrator={narrator} setNarrator={setNarrator} />
+        )}
+        {tab === 'mesa' && <Mesa chars={chars} setChars={setChars} />}
       </main>
 
       <nav className="mobile-nav">
@@ -103,9 +135,10 @@ export default function App() {
             key={t.key}
             className={tab === t.key ? 'active' : ''}
             onClick={() => setTab(t.key)}
+            aria-current={tab === t.key ? 'page' : undefined}
           >
             <span className="ico">{t.ico}</span>
-            {t.label}
+            <span className="lbl">{t.label}</span>
           </button>
         ))}
       </nav>

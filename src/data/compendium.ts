@@ -1,6 +1,7 @@
 import type { CompendiumEntry, Character, Enemy, Encounter, Archetype, ModuleKey } from '../types';
 import { ARCHETYPES, TRICKS, WEAKNESSES, NAME_PARTS } from './rules';
 import { uid, clamp } from '../lib/dice';
+import { emptyPainel } from '../lib/paineis';
 
 let seq = 0;
 const e = (
@@ -255,6 +256,7 @@ export function newCharacter(partial: Partial<Character> = {}): Character {
     lacos: [],
     lacosTemp: 0,
     rituals: [],
+    paineis: emptyPainel(),
     modules: {},
     moduleValues: {},
     custom: [],
@@ -267,10 +269,25 @@ export function newCharacter(partial: Partial<Character> = {}): Character {
 
 /** Liga os módulos antigos (5 fixos) no formato novo de 15 módulos. */
 export function migrateCharacter(raw: Character): Character {
+  const paineis = raw.paineis
+    ? {
+        ...emptyPainel(),
+        ...raw.paineis,
+        base: { ...emptyPainel().base, ...(raw.paineis.base ?? {}) },
+        dominio: { ...emptyPainel().dominio, ...(raw.paineis.dominio ?? {}) },
+        veiculo: { ...emptyPainel().veiculo, ...(raw.paineis.veiculo ?? {}) },
+        pistas: raw.paineis.pistas ?? [],
+        relogios: raw.paineis.relogios ?? [],
+        receitas: raw.paineis.receitas ?? [],
+        comida: raw.paineis.comida ?? 0,
+      }
+    : emptyPainel();
+
   const base: Character = {
     ...raw,
     specializations: raw.specializations ?? [],
     rituals: raw.rituals ?? [],
+    paineis,
   };
   const legacy = (raw.modules ?? {}) as unknown as Record<string, unknown>;
   const novos: Partial<Record<ModuleKey, boolean>> = {};
@@ -303,7 +320,19 @@ export function migrateCharacter(raw: Character): Character {
     if (typeof v === 'number' && v > 0) valores[key] = v;
   }
 
-  return { ...base, modules: novos, moduleValues: { ...valores, ...(raw.moduleValues ?? {}) } };
+  // Módulos que já existiam guardavam só um número: leva esse valor para o painel novo.
+  const migrado: Character = { ...base, modules: novos, moduleValues: { ...valores, ...(raw.moduleValues ?? {}) } };
+  const veiculo = { ...migrado.paineis.veiculo, integridade: migrado.moduleValues.veiculos ?? migrado.paineis.veiculo.integridade };
+  const relogios = migrado.paineis.relogios.length
+    ? migrado.paineis.relogios
+    : ([
+        ['fluxo', 'Relógio de tensão'],
+        ['espionagem', 'Alarme'],
+        ['investigacao', 'Mistério principal'],
+      ] as const)
+        .filter(([key]) => migrado.moduleValues[key as ModuleKey] !== undefined)
+        .map(([key, name]) => ({ id: uid('clk'), module: key, name, value: migrado.moduleValues[key as ModuleKey] ?? 0 }));
+  return { ...migrado, paineis: { ...migrado.paineis, veiculo, relogios } };
 }
 
 export function demoCharacter(): Character {

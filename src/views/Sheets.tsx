@@ -6,6 +6,8 @@ import { MODULES, activeModules, isModuleOn, moduleChips, moduleValue } from '..
 import type { ModuleKey } from '../data/modules';
 import { uid, clamp } from '../lib/dice';
 import GuidedCreate from '../components/GuidedCreate';
+import ModulePanels from '../components/ModulePanels';
+import { withDefaultClock } from '../lib/paineis';
 import {
   SPECIALIZATION_MAX,
   TRAITS_CAP,
@@ -28,6 +30,9 @@ interface Props {
   setChars: React.Dispatch<React.SetStateAction<Character[]>>;
   onStartCombat: (c: Character) => void;
 }
+
+/** Módulos que trocam o número solto por um painel completo. */
+const PANEL_MODULES: ModuleKey[] = ['base', 'dominio', 'veiculos', 'culinaria', 'investigacao', 'espionagem', 'fluxo'];
 
 export default function Sheets({ chars, setChars, onStartCombat }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -203,7 +208,11 @@ function SheetEditor({
   }
 
   function toggleModule(key: ModuleKey) {
-    onChange({ modules: { ...char.modules, [key]: !isModuleOn(char, key) } });
+    const next = !isModuleOn(char, key);
+    onChange({
+      modules: { ...char.modules, [key]: next },
+      ...(next ? { paineis: { ...char.paineis, relogios: withDefaultClock(char, key) } } : {}),
+    });
   }
 
   function setModuleValue(key: ModuleKey, value: number) {
@@ -269,6 +278,9 @@ function SheetEditor({
         <div className="row">
           <button className="btn sm" onClick={onStartCombat}>
             ⚔️ Combate
+          </button>
+          <button className="btn sm" onClick={() => window.print()}>
+            🖨️ PDF
           </button>
           <button className="btn sm" onClick={onDuplicate}>
             Duplicar
@@ -741,7 +753,9 @@ function SheetEditor({
 
                     {on && (
                       <div className="module-body">
-                        {m.key === 'sanidade' ? (
+                        {PANEL_MODULES.includes(m.key) ? (
+                          <ModulePanels char={char} moduleKey={m.key} onChange={onChange} />
+                        ) : m.key === 'sanidade' ? (
                           <div className="row" style={{ gap: 8, marginBottom: 8 }}>
                             <span className="tiny muted">Estresse</span>
                             <div className="stepper">

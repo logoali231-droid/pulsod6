@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Character, Combat, Combatant } from '../types';
-import { CONDITIONS, applyDamage } from '../lib/rules';
+import { CONDITIONS, applyDamage, estado } from '../lib/rules';
 import { clamp, uid } from '../lib/dice';
 
 interface Props {
@@ -8,9 +8,12 @@ interface Props {
   setCombat: React.Dispatch<React.SetStateAction<Combat | null>>;
   chars: Character[];
   setChars: React.Dispatch<React.SetStateAction<Character[]>>;
+  narrator: boolean;
+  setNarrator: (v: boolean) => void;
 }
 
-export default function CombatView({ combat, setCombat, chars, setChars }: Props) {
+export default function CombatView({ combat, setCombat, chars, setChars, narrator, setNarrator }: Props) {
+  const [board, setBoard] = useState(false);
   const [name, setName] = useState('');
   const [init, setInit] = useState(2);
   const [vit, setVit] = useState(5);
@@ -180,6 +183,12 @@ export default function CombatView({ combat, setCombat, chars, setChars }: Props
           </p>
         </div>
         <div className="row">
+          <button className="btn" onClick={() => setBoard(true)}>
+            📺 Projetar na TV
+          </button>
+          <button className={`btn ${narrator ? 'primary' : ''}`} onClick={() => setNarrator(!narrator)}>
+            {narrator ? '👁️ Narrador ligado' : '👁️ Narrador'}
+          </button>
           <button className="btn" onClick={prevTurn}>
             ← Turno
           </button>
@@ -222,7 +231,7 @@ export default function CombatView({ combat, setCombat, chars, setChars }: Props
                             onChange={(ev) => patch(cb.id, { name: ev.target.value })}
                           />
                           <span className="tiny muted" style={{ whiteSpace: 'nowrap' }}>
-                            {cb.vit}/{cb.vitMax}
+                            {narrator ? estado(cb.vit, cb.vitMax, cb.conditions.includes('Morrendo')) : `${cb.vit}/${cb.vitMax}`}
                           </span>
                         </div>
                         <div className="bar" style={{ margin: '4px 0 6px' }}>
@@ -387,6 +396,72 @@ export default function CombatView({ combat, setCombat, chars, setChars }: Props
           </div>
         </div>
       </div>
+
+      {board && (
+        <div className="board">
+          <div className="board-head">
+            <div>
+              <div className="tiny muted">{combat.name}</div>
+              <div className="board-round">Rodada {combat.round}</div>
+            </div>
+            <div className="row">
+              <button className="btn" onClick={() => setNarrator(!narrator)}>
+                {narrator ? '👁️ Estados' : '👁️ Números'}
+              </button>
+              <button className="btn" onClick={prevTurn}>
+                ←
+              </button>
+              <button className="btn primary" onClick={nextTurn}>
+                Próximo turno →
+              </button>
+              <button className="btn" onClick={() => {
+                if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.();
+                else void document.exitFullscreen();
+              }}>
+                ⛶ Tela cheia
+              </button>
+              <button className="btn ghost" onClick={() => setBoard(false)}>
+                Fechar
+              </button>
+            </div>
+          </div>
+          {sorted.length === 0 ? (
+            <div className="empty">Nenhum combatente. Adicione na aba Combate.</div>
+          ) : (
+            <div className="board-grid">
+              {sorted.map((cb) => {
+                const est = estado(cb.vit, cb.vitMax, cb.conditions.includes('Morrendo'));
+                const pct = clamp((cb.vit / Math.max(1, cb.vitMax)) * 100, 0, 100);
+                return (
+                  <div key={cb.id} className={`board-card ${cb.id === activeId ? 'active' : ''} ${est}`}>
+                    <div className="board-name">{cb.name}</div>
+                    <div className="board-vit">
+                      {narrator ? est : (
+                        <>
+                          {cb.vit}
+                          <small>/{cb.vitMax}</small>
+                        </>
+                      )}
+                    </div>
+                    <div className="bar big">
+                      <div
+                        style={{
+                          width: `${pct}%`,
+                          background: pct <= 25 ? 'var(--red)' : pct <= 50 ? 'var(--accent)' : 'var(--green)',
+                        }}
+                      />
+                    </div>
+                    <div className="board-cond">
+                      {cb.conditions.length === 0 ? <span className="tiny muted">sem condição</span> : cb.conditions.map((c) => <span key={c} className="tag">{c}</span>)}
+                    </div>
+                    {cb.id === activeId && <div className="board-turn">VEZ</div>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 }

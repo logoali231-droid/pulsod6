@@ -20,5 +20,25 @@ export function usePersistentState<T>(key: string, initial: T, migrate?: (value:
     }
   }, [key, value]);
 
+  // Outra aba mudou o mesmo dado: acompanha em vez de sobrescrever com cópia velha.
+  useEffect(() => {
+    function onStorage(ev: StorageEvent) {
+      if (ev.key !== key || ev.newValue === null) return;
+      const novo = ev.newValue;
+      setValue((prev) => {
+        // Mesmo conteúdo: mantém a referência para não entrar em pingue-pongue entre abas.
+        if (JSON.stringify(prev) === novo) return prev;
+        try {
+          const parsed = JSON.parse(novo) as T;
+          return migrate ? migrate(parsed) : parsed;
+        } catch {
+          return prev;
+        }
+      });
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [key, migrate]);
+
   return [value, setValue] as const;
 }

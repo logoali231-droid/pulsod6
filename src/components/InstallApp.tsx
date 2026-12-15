@@ -73,6 +73,7 @@ export default function InstallApp() {
     <>
       {!hidden && (
         <div className="install-banner">
+          <img className="install-logo" src="./icon-192.png" alt="" width={42} height={42} />
           <div className="install-text">
             <strong>Leve o Pulso d6 com você</strong>
             <span className="tiny muted">

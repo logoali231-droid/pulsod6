@@ -1,20 +1,50 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="Cyberpunk">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#141020" />
+    <meta name="theme-color" content="#120f1c" />
+    <meta name="color-scheme" content="dark" />
     <meta name="description" content="Companheiro de mesa para o sistema Pulso d6: fichas, combate, encontros, compêndio e dados." />
     <title>Pulso d6 — Companheiro de Mesa</title>
     <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" sizes="180x180" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Pulso d6" />
+    <meta name="application-name" content="Pulso d6" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <script type="module" crossorigin src="./assets/index-C3Akn89k.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-WY86ZRxB.css">
+    <meta name="format-detection" content="telephone=no" />
+    <style>
+      html, body { background: #120f1c; margin: 0; }
+      .boot {
+        position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+        gap: 14px; background: radial-gradient(700px 400px at 50% 35%, #241a3c 0%, #120f1c 70%);
+        font-family: 'Inter', system-ui, -apple-system, sans-serif; color: #b3a9c9;
+      }
+      .boot-die {
+        width: 68px; height: 68px; border-radius: 17px; display: grid; place-items: center;
+        background: linear-gradient(135deg, #fad36a, #d69610); color: #1a1326;
+        font-weight: 800; font-size: 23px; letter-spacing: 0.4px;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        animation: boot-pulse 1.6s ease-in-out infinite;
+      }
+      .boot strong { font-size: 15px; letter-spacing: 3px; color: #efeaf6; }
+      @keyframes boot-pulse { 50% { transform: scale(0.94); opacity: 0.82; } }
+      @media (prefers-reduced-motion: reduce) { .boot-die { animation: none; } }
+    </style>
+    <script type="module" crossorigin src="./assets/index-Caia8CNg.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CKGsKQ7g.css">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot">
+        <div class="boot-die">d6</div>
+        <strong>PULSO d6</strong>
+      </div>
+    </div>
+    <noscript>Ative o JavaScript para usar o Pulso d6.</noscript>
   </body>
 </html>

@@ -3,10 +3,14 @@ import type { Character } from '../types';
 import { usePersistentState } from '../lib/store';
 import { clamp, uid } from '../lib/dice';
 import { estadoCharacter, vitMax, defesa, vontade } from '../lib/rules';
+import { mesh } from '../lib/lan';
+import type { LanMessage, MeshState } from '../lib/lan';
 
 interface Props {
   chars: Character[];
   setChars: React.Dispatch<React.SetStateAction<Character[]>>;
+  narrator: boolean;
+  setNarrator: (v: boolean) => void;
 }
 
 interface Message {
@@ -16,13 +20,20 @@ interface Message {
   at: number;
 }
 
-export default function Session({ chars, setChars }: Props) {
+export default function Session({ chars, setChars, narrator, setNarrator }: Props) {
   const [author, setAuthor] = usePersistentState('pulso.session.author', 'Narrador');
   const [messages, setMessages] = usePersistentState<Message[]>('pulso.session.log', []);
   const [draft, setDraft] = useState('');
   const [online, setOnline] = useState(false);
+  const [lan, setLan] = useState<MeshState>(mesh.state);
+  const [offer, setOffer] = useState('');
+  const [answerIn, setAnswerIn] = useState('');
+  const [joinIn, setJoinIn] = useState('');
+  const [myAnswer, setMyAnswer] = useState('');
+  const [erro, setErro] = useState('');
   const channel = useRef<BroadcastChannel | null>(null);
 
+  // Abas do mesmo navegador.
   useEffect(() => {
     if (!('BroadcastChannel' in window)) return;
     const ch = new BroadcastChannel('pulso-d6-sessao');
@@ -39,7 +50,37 @@ export default function Session({ chars, setChars }: Props) {
     };
   }, [setMessages]);
 
+  // Canal direto entre aparelhos na mesma rede.
+  useEffect(() => {
+    const offState = mesh.subscribe(setLan);
+    const offMsg = mesh.onMessage((msg: LanMessage) => {
+      if (msg.type === 'snapshot') {
+        setChars(msg.chars);
+        push({ id: uid('msg'), author: msg.author, text: 'enviou as fichas atualizadas.', at: Date.now() });
+        return;
+      }
+      if (msg.type === 'roll') {
+        push({
+          id: msg.id,
+          author: msg.author,
+          text: `🎲 ${msg.label}: ${msg.detail}`,
+          at: msg.at,
+        });
+        return;
+      }
+      push(msg as Message);
+    });
+    return () => {
+      offState();
+      offMsg();
+    };
+  }, [setChars]);
+
   const party = chars.filter((c) => c.inParty);
+
+  function push(msg: Message) {
+    setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+  }
 
   function send() {
     const text = draft.trim();
@@ -47,6 +88,7 @@ export default function Session({ chars, setChars }: Props) {
     const msg: Message = { id: uid('msg'), author: author || 'Anônimo', text, at: Date.now() };
     setMessages((prev) => [...prev, msg]);
     channel.current?.postMessage(msg);
+    mesh.send({ type: 'chat', ...msg });
     setDraft('');
   }
 
@@ -65,23 +107,70 @@ export default function Session({ chars, setChars }: Props) {
     }
   }
 
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setErro('código copiado');
+    } catch {
+      setErro('selecione e copie o código à mão');
+    }
+  }
+
+  async function criarMesa() {
+    setErro('');
+    try {
+      setOffer(await mesh.createRoom());
+    } catch {
+      setErro('não foi possível criar o convite neste navegador');
+    }
+  }
+
+  async function entrarNaMesa() {
+    setErro('');
+    try {
+      setMyAnswer(await mesh.joinRoom(joinIn));
+    } catch {
+      setErro('código inválido. Peça o convite de novo e cole inteiro.');
+    }
+  }
+
+  async function conectarResposta() {
+    setErro('');
+    try {
+      await mesh.acceptAnswer(answerIn);
+    } catch {
+      setErro('resposta inválida. Peça o código de volta e cole inteiro.');
+    }
+  }
+
+  const lanChip =
+    lan.status === 'connected'
+      ? { text: 'ligado direto', color: 'var(--green)' }
+      : lan.status === 'waiting'
+        ? { text: 'esperando o outro lado', color: 'var(--accent)' }
+        : lan.status === 'error'
+          ? { text: 'falhou: mesma rede?', color: 'var(--red)' }
+          : { text: 'desligado', color: 'var(--muted)' };
+
   return (
     <>
       <div className="view-head">
         <div>
           <h2>Sessão ao vivo</h2>
           <p>
-            Painel do grupo com vitalidade, estado e recursos. O mural é compartilhado entre as abas
-            abertas neste navegador e fica salvo no aparelho — bom para projetar a mesa.
+            Painel do grupo com vitalidade e estado. O mural funciona entre abas do mesmo navegador e,
+            entre aparelhos na mesma rede, por conexão direta. Nenhum servidor no meio.
           </p>
         </div>
         <div className="row">
           <span className="chip" style={{ color: online ? 'var(--green)' : 'var(--muted)' }}>
-            <span style={{ width: 7, height: 7, borderRadius: 99, background: online ? 'var(--green)' : 'var(--muted)', display: 'inline-block' }} />
-            {online ? 'mural local ativo' : 'mural só neste aparelho'}
+            {online ? 'abas ligadas' : 'abas desligadas'}
           </span>
           <button className="btn sm" onClick={reloadFromStorage}>
             Atualizar do aparelho
+          </button>
+          <button className={`btn sm ${narrator ? 'primary' : ''}`} onClick={() => setNarrator(!narrator)}>
+            {narrator ? '👁️ Modo narrador ligado' : '👁️ Modo narrador'}
           </button>
         </div>
       </div>
@@ -91,7 +180,9 @@ export default function Session({ chars, setChars }: Props) {
           <div className="panel">
             <div className="row between">
               <h3 style={{ marginBottom: 0 }}>Grupo ({party.length})</h3>
-              <span className="tiny muted">use “Aparece na sessão” na ficha</span>
+              <span className="tiny muted">
+                {narrator ? 'números escondidos' : 'use “Aparece na sessão” na ficha'}
+              </span>
             </div>
             {party.length === 0 ? (
               <div className="empty" style={{ marginTop: 12 }}>
@@ -105,9 +196,8 @@ export default function Session({ chars, setChars }: Props) {
                   const estado = estadoCharacter(c);
                   return (
                     <div key={c.id} className="combatant">
-                      <div className="init" style={{ fontSize: 15 }}>
-                        {c.vit}
-                        <small>/{max}</small>
+                      <div className="init" style={{ fontSize: narrator ? 12 : 15 }}>
+                        {narrator ? estado : <>{c.vit}<small>/{max}</small></>}
                       </div>
                       <div style={{ minWidth: 0 }}>
                         <div className="row between" style={{ gap: 8 }}>
@@ -123,10 +213,10 @@ export default function Session({ chars, setChars }: Props) {
                           />
                         </div>
                         <div className="row" style={{ gap: 4 }}>
-                          <span className="chip">Def {defesa(c)}</span>
-                          <span className="chip">Von {vontade(c)}</span>
-                          {c.fadiga > 0 && <span className="tag">Fadiga {c.fadiga}</span>}
-                          {c.estresse > 0 && <span className="tag">Estresse {c.estresse}</span>}
+                          {!narrator && <span className="chip">Def {defesa(c)}</span>}
+                          {!narrator && <span className="chip">Von {vontade(c)}</span>}
+                          {c.fadiga > 0 && <span className="tag">Fadiga {narrator ? '' : c.fadiga}</span>}
+                          {c.estresse > 0 && <span className="tag">Estresse {narrator ? '' : c.estresse}</span>}
                           {c.estabilizado && <span className="tag">Estabilizado</span>}
                         </div>
                       </div>
@@ -162,6 +252,119 @@ export default function Session({ chars, setChars }: Props) {
               ))}
             </ul>
           </div>
+
+          <div className="panel">
+            <div className="row between">
+              <h3 style={{ marginBottom: 0 }}>Mesa na mesma rede</h3>
+              <span className="chip" style={{ color: lanChip.color }}>
+                {lanChip.text}
+              </span>
+            </div>
+            <div className="tiny muted" style={{ margin: '6px 0 12px' }}>
+              Sem servidor: os aparelhos trocam um código de convite uma vez e depois falam direto.
+              Todos precisam estar no mesmo Wi-Fi.
+            </div>
+
+            {(lan.status === 'off' || lan.status === 'error') && (
+              <div className="grid g2" style={{ gap: 10 }}>
+                <div>
+                  <div className="small" style={{ marginBottom: 6 }}>
+                    Narrador: abre a mesa
+                  </div>
+                  <button className="btn primary" onClick={criarMesa}>
+                    Criar convite
+                  </button>
+                </div>
+                <div>
+                  <div className="small" style={{ marginBottom: 6 }}>
+                    Jogador: entra com o convite
+                  </div>
+                  <textarea
+                    className="textarea"
+                    style={{ minHeight: 60 }}
+                    placeholder="Cole o código do narrador"
+                    value={joinIn}
+                    onChange={(ev) => setJoinIn(ev.target.value)}
+                  />
+                  <button className="btn" disabled={!joinIn.trim()} onClick={entrarNaMesa}>
+                    Responder convite
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {myAnswer && (
+              <div style={{ marginTop: 12 }}>
+                <div className="small">Mande este código de volta para o narrador:</div>
+                <textarea className="textarea" readOnly value={myAnswer} style={{ minHeight: 70 }} />
+                <button className="btn sm" onClick={() => void copy(myAnswer)}>
+                  Copiar resposta
+                </button>
+              </div>
+            )}
+
+            {offer && (
+              <div style={{ marginTop: 12 }}>
+                <div className="small">1. Envie este convite para o jogador:</div>
+                <textarea className="textarea" readOnly value={offer} style={{ minHeight: 70 }} />
+                <button className="btn sm" onClick={() => void copy(offer)}>
+                  Copiar convite
+                </button>
+                <div className="small" style={{ marginTop: 10 }}>
+                  2. Cole a resposta que ele devolver:
+                </div>
+                <textarea
+                  className="textarea"
+                  placeholder="Código de resposta"
+                  value={answerIn}
+                  onChange={(ev) => setAnswerIn(ev.target.value)}
+                  style={{ minHeight: 60 }}
+                />
+                <div className="row">
+                  <button className="btn primary" disabled={!answerIn.trim()} onClick={conectarResposta}>
+                    Conectar
+                  </button>
+                  <button className="btn sm ghost" onClick={() => { mesh.close(); setOffer(''); setAnswerIn(''); }}>
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {lan.status === 'connected' && (
+              <div className="row" style={{ marginTop: 12 }}>
+                <button
+                  className="btn primary sm"
+                  onClick={() =>
+                    mesh.send({ type: 'snapshot', id: uid('snap'), author: author || 'Narrador', chars, at: Date.now() })
+                  }
+                >
+                  Enviar fichas
+                </button>
+                <button className="btn sm ghost" onClick={() => mesh.close()}>
+                  Desligar
+                </button>
+              </div>
+            )}
+
+            {erro && <div className="tiny" style={{ color: 'var(--accent)', marginTop: 8 }}>{erro}</div>}
+            {lan.status !== 'off' && (
+              <button
+                className="btn sm ghost"
+                style={{ marginTop: 8 }}
+                onClick={() => {
+                  mesh.close();
+                  setOffer('');
+                  setAnswerIn('');
+                  setJoinIn('');
+                  setMyAnswer('');
+                  setErro('');
+                }}
+              >
+                Recomeçar conexão
+              </button>
+            )}
+          </div>
         </div>
 
         <div>
@@ -175,7 +378,7 @@ export default function Session({ chars, setChars }: Props) {
               )}
             </div>
             <div className="log" style={{ marginTop: 10, minHeight: 120 }}>
-              {messages.length === 0 && <div>Sem mensagens. Avise dano, condições ou o foco da cena.</div>}
+              {messages.length === 0 && <div>Sem mensagens. Avise dano, condições ou o rolo do dado.</div>}
               {messages.map((m) => (
                 <div key={m.id}>
                   <strong style={{ color: 'var(--accent)' }}>{m.author}</strong>{' '}
@@ -210,11 +413,20 @@ export default function Session({ chars, setChars }: Props) {
           </div>
 
           <div className="panel">
+            <h3>Modo narrador</h3>
+            <div className="small muted" style={{ lineHeight: 1.6 }}>
+              Ligado, a mesa mostra só o estado: “Ferido”, “Grave”, “Caído”. Os números ficam na sua
+              ficha e no quadro de iniciativa. Útil para projetar a tela sem entregar a conta.
+            </div>
+          </div>
+
+          <div className="panel">
             <h3>Sobre a conexão</h3>
             <div className="small muted" style={{ lineHeight: 1.6 }}>
-              <div>• O app funciona 100% offline e salva tudo neste aparelho.</div>
-              <div>• O mural sincroniza entre abas do mesmo navegador. Para sincronizar entre celulares e notebooks é preciso um servidor de sessão.</div>
-              <div>• Quadro branco de iniciativa: use a aba Combate e espelhe a tela na TV.</div>
+              <div>• Offline por padrão: tudo fica neste aparelho.</div>
+              <div>• Mesmo navegador: o mural sincroniza entre abas sozinho.</div>
+              <div>• Mesma rede: use o convite acima. É conexão direta, sem servidor.</div>
+              <div>• Redes com isolamento de clientes bloqueiam a ligação. Nesse caso, exporte o JSON na aba Mesa.</div>
             </div>
           </div>
         </div>

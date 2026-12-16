@@ -54,6 +54,16 @@ const PANEL_MODULES: ModuleKey[] = [
 
 const num = (v: string, min: number, max: number) => clamp(Math.floor(Number(v) || 0), min, max);
 
+/** Catálogo único: vantagens nomeadas nos livros + vantagens homebrew do compêndio. */
+function catalogoVantagens(entries: CompendiumEntry[]) {
+  return [
+    ...VANTAGENS_CONHECIDAS,
+    ...entries
+      .filter((e) => e.category === 'Vantagem')
+      .map((e) => ({ nome: e.name, efeito: e.text })),
+  ].filter((v, i, arr) => arr.findIndex((x) => x.nome.trim().toLowerCase() === v.nome.trim().toLowerCase()) === i);
+}
+
 export default function Sheets({ chars, setChars, entries, onStartCombat, party, setParty }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -173,6 +183,7 @@ export default function Sheets({ chars, setChars, entries, onStartCombat, party,
                   {c.npc && <span className="tag">NPC</span>}
                   {c.inParty && !c.npc && <span className="tag">No grupo</span>}
                   <span className="chip">Def {defesa(c)}</span>
+                  <span className="chip">{c.xp} XP</span>
                 </div>
                 <div className="row module-chips">
                   {moduleChips(c).length === 0 && <span className="tiny muted">Sem módulos na ficha</span>}
@@ -333,6 +344,12 @@ function SheetEditor({
           </div>
         </div>
         <div className="row">
+          <button
+            className="btn sm"
+            onClick={() => document.getElementById('progresso-xp')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          >
+            ⭐ XP / evolução
+          </button>
           <button className="btn sm" onClick={onStartCombat}>⚔️ Combate</button>
           <button className="btn sm" onClick={() => window.print()}>🖨️ PDF</button>
           <button className="btn sm" onClick={onDuplicate}>Duplicar</button>
@@ -937,7 +954,7 @@ function SheetEditor({
         </div>
       </div>
 
-      <ProgressoPanel char={char} onChange={onChange} party={party} setParty={setParty} setNota={setNota} />
+      <ProgressoPanel char={char} entries={entries} onChange={onChange} party={party} setParty={setParty} setNota={setNota} />
     </>
   );
 }
@@ -956,12 +973,7 @@ function VantagensPanel({
   const [livre, setLivre] = useState('');
   const [novaDis, setNovaDis] = useState('');
   const kinds = char.disadvantageKinds ?? {};
-  const catalogo = [
-    ...VANTAGENS_CONHECIDAS,
-    ...entries
-      .filter((e) => e.category === 'Vantagem')
-      .map((e) => ({ nome: e.name, efeito: e.text })),
-  ].filter((v, i, arr) => arr.findIndex((x) => x.nome.trim().toLowerCase() === v.nome.trim().toLowerCase()) === i);
+  const catalogo = catalogoVantagens(entries);
 
   function addVantagem(nome: string) {
     // Recursos soma +1 na Riqueza efetiva (riquezaEfetiva), sem mexer na base.
@@ -1622,12 +1634,14 @@ function LacosPanel({
 
 function ProgressoPanel({
   char,
+  entries,
   onChange,
   party,
   setParty,
   setNota,
 }: {
   char: Character;
+  entries: CompendiumEntry[];
   onChange: (p: Partial<Character>) => void;
   party: PartyState;
   setParty: React.Dispatch<React.SetStateAction<PartyState>>;
@@ -1643,12 +1657,15 @@ function ProgressoPanel({
   const [xpImplante, setXpImplante] = useState('');
   const [dominioAtivo, setDominioAtivo] = useState<'agentes' | 'bens' | 'influencia' | 'recursos'>('agentes');
 
+  const catalogo = catalogoVantagens(entries);
   const custoAtributo = attrXpCost(char.attrs[xpAttr]);
   const nivelPericia = char.skills[xpSkill] ?? 0;
   const tetoVantagens = char.advantages.length >= TRAITS_CAP;
-  const disNome = char.disadvantages[xpDis];
+  const disIdx = Math.min(xpDis, Math.max(0, char.disadvantages.length - 1));
+  const disNome = char.disadvantages[disIdx];
   const disCusto = disNome && (char.disadvantageKinds ?? {})[disNome] === 'trauma' ? 5 : 3;
   const implanteAlvo = (char.implantes ?? []).find((i) => i.id === xpImplante) ?? (char.implantes ?? []).find((i) => i.nivel < 2);
+  const efeitoAdv = catalogo.find((v) => v.nome.trim().toLowerCase() === xpAdv.trim().toLowerCase())?.efeito;
 
   function spend(cost: number, p: Partial<Character>): boolean {
     if (char.xp < cost) return false;
@@ -1656,12 +1673,30 @@ function ProgressoPanel({
     return true;
   }
   function comprarVantagem(nome: string, cost: number, extra: Partial<Character> = {}) {
+    const limpo = nome.trim();
+    if (!limpo) return;
+    if (limpo.toLowerCase() !== 'corpo cibernético' && temVantagem(char, limpo)) {
+      setNota(`${limpo} já está na ficha. Só Corpo Cibernético é recompravel (Módulo 2).`);
+      return;
+    }
     if (tetoVantagens) {
       setNota(`Teto de ${TRAITS_CAP} vantagens atingido: a loja não fura o teto.`);
       return;
     }
-    if (spend(cost, { ...extra, advantages: [...char.advantages, nome] }))
-      setNota(`${nome} comprada por ${cost} XP.`);
+    if (spend(cost, { ...extra, advantages: [...char.advantages, limpo] }))
+      setNota(`${limpo} comprada por ${cost} XP.`);
+  }
+
+  function removerDesvantagem() {
+    if (!disNome || char.xp < disCusto) return;
+    const kinds = { ...(char.disadvantageKinds ?? {}) };
+    if (!char.disadvantages.some((d, i) => i !== disIdx && d === disNome)) delete kinds[disNome];
+    onChange({
+      disadvantages: char.disadvantages.filter((_, i) => i !== disIdx),
+      disadvantageKinds: kinds,
+      xp: char.xp - disCusto,
+    });
+    setNota(`${disNome} removida por ${disCusto} XP (justificativa narrativa registrada nas notas).`);
   }
 
   const magiaOn = party.modules?.magia === true || isModuleOn(char, 'magia');
@@ -1672,8 +1707,14 @@ function ProgressoPanel({
 
   return (
     <>
-      <div className="panel">
-        <h3>Progresso e notas</h3>
+      <div className="panel" id="progresso-xp">
+        <div className="row between">
+          <h3 style={{ marginBottom: 0 }}>Progresso e evolução</h3>
+          <span className="badge-count">{char.xp} XP disponível</span>
+        </div>
+        <div className="tiny muted" style={{ margin: '4px 0 10px' }}>
+          Sem “subir de nível” automático: você ganha até 3 XP por sessão e compra melhorias na loja abaixo.
+        </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <label className="field" style={{ marginBottom: 0 }}>
             <span>XP disponível</span>
@@ -1744,7 +1785,8 @@ function ProgressoPanel({
           <span className="badge-count">{char.xp} XP disponível</span>
         </div>
         <div className="tiny muted" style={{ margin: '4px 0 12px' }}>
-          Comprar desconta o XP e já aplica a mudança. Teto de {TRAITS_CAP} vantagens é respeitado.
+          Tabela do livro: Perícia +1 2 XP (máx. 5) · Vantagem 3 XP (máx. {TRAITS_CAP}) · remover desvantagem 3 XP (trauma 5 XP) ·
+          Atributo 2→3 6 XP · 3→4 8 XP · 4→5 12 XP (teto 5). Comprar desconta o XP e já aplica a mudança.
         </div>
 
         <div className="xp-row">
@@ -1797,7 +1839,19 @@ function ProgressoPanel({
             <strong>Vantagem nova</strong>
             <div className="tiny muted">3 XP · {char.advantages.length} de {TRAITS_CAP} no teto</div>
           </div>
-          <input className="input" style={{ width: 148 }} placeholder="Nome da vantagem" value={xpAdv} onChange={(ev) => setXpAdv(ev.target.value)} />
+          <input
+            className="input"
+            style={{ width: 148 }}
+            placeholder="Nome da vantagem"
+            list="xp-adv-list"
+            value={xpAdv}
+            onChange={(ev) => setXpAdv(ev.target.value)}
+          />
+          <datalist id="xp-adv-list">
+            {catalogo.map((v) => (
+              <option key={v.nome} value={v.nome} />
+            ))}
+          </datalist>
           <button
             className="btn sm"
             disabled={char.xp < 3 || tetoVantagens || !xpAdv.trim()}
@@ -1809,13 +1863,18 @@ function ProgressoPanel({
             3 XP
           </button>
         </div>
+        {efeitoAdv && (
+          <div className="tiny muted" style={{ margin: '-6px 0 10px' }}>
+            {xpAdv.trim()}: {efeitoAdv}
+          </div>
+        )}
 
         <div className="xp-row">
           <div className="grow">
             <strong>Remover desvantagem</strong>
             <div className="tiny muted">{disCusto} XP{disCusto === 5 ? ' (trauma)' : ''} · exige justificativa narrativa</div>
           </div>
-          <select className="select" style={{ width: 148 }} value={xpDis} onChange={(ev) => setXpDis(Number(ev.target.value))}>
+          <select className="select" style={{ width: 148 }} value={disIdx} onChange={(ev) => setXpDis(Number(ev.target.value))}>
             {char.disadvantages.length === 0 && <option value={0}>nenhuma</option>}
             {char.disadvantages.map((d, i) => (
               <option key={`${d}-${i}`} value={i}>{d}</option>
@@ -1824,7 +1883,7 @@ function ProgressoPanel({
           <button
             className="btn sm"
             disabled={char.xp < disCusto || !char.disadvantages.length}
-            onClick={() => spend(disCusto, { disadvantages: char.disadvantages.filter((_, i) => i !== xpDis) })}
+            onClick={removerDesvantagem}
           >
             {disCusto} XP
           </button>
@@ -1930,14 +1989,14 @@ function ProgressoPanel({
               </div>
               <button
                 className="btn sm"
-                disabled={char.xp < 5 || tetoVantagens}
+                disabled={char.xp < 5 || tetoVantagens || temVantagem(char, 'Estabilizador Psicológico')}
                 onClick={() =>
                   comprarVantagem('Estabilizador Psicológico', 5, {
                     attrs: { ...char.attrs, presenca: clamp(char.attrs.presenca + 1, 1, 5) },
                   })
                 }
               >
-                5 XP
+                {temVantagem(char, 'Estabilizador Psicológico') ? 'já tem' : '5 XP'}
               </button>
             </div>
           </>
@@ -2031,6 +2090,12 @@ function ProgressoPanel({
             </button>
           </div>
         )}
+
+        <div className="tiny muted" style={{ marginTop: 14, lineHeight: 1.6 }}>
+          Opcional do livro: <strong>XP por combate</strong> — Capanga 0 · Elite +1 · Chefe +2, 1× por antagonista por sessão.
+          <br />
+          Opcional: <strong>regra do treino</strong> — para subir Perícia ou Atributo, use a perícia na sessão ou narre o treino no descanso.
+        </div>
       </div>
     </>
   );

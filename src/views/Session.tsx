@@ -188,8 +188,12 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
     setAnswerIn('');
     try {
       setOffer(await mesh.createRoom());
-    } catch {
-      setErro('não foi possível criar o convite neste navegador');
+    } catch (err) {
+      setErro(
+        err instanceof Error && err.message.includes('endereço local')
+          ? err.message
+          : 'não foi possível criar o convite neste navegador'
+      );
     }
   }
 
@@ -207,8 +211,12 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
     setMyAnswer('');
     try {
       setMyAnswer(await mesh.joinRoom(joinIn));
-    } catch {
-      setErro('código inválido. Peça o convite de novo e cole inteiro.');
+    } catch (err) {
+      setErro(
+        err instanceof Error && err.message.includes('endereço local')
+          ? err.message
+          : 'código inválido. Peça o convite de novo e cole inteiro.'
+      );
     }
   }
 

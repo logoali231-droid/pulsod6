@@ -92,6 +92,11 @@ function parseWire(data: unknown): WireMessage | null {
   }
 }
 
+/** Sem STUN/TURN, o SDP precisa ter ao menos um candidato local (Wi-Fi). */
+function temCandidatoLocal(desc: RTCSessionDescription | null): boolean {
+  return !!desc?.sdp && /(^|\r?\n)a=candidate:/.test(desc.sdp);
+}
+
 function isLanMessage(msg: WireMessage): msg is LanMessage {
   if (msg.type === 'chat') {
     return typeof msg.id === 'string' && typeof msg.author === 'string' && typeof msg.text === 'string';
@@ -335,7 +340,9 @@ class Mesh {
       await pc.setLocalDescription(offer);
       await iceDone;
       if (this.pendingOffer !== peer) throw new Error('convite cancelado');
-      return encode(pc.localDescription as RTCSessionDescription);
+      const desc = pc.localDescription;
+      if (!temCandidatoLocal(desc)) throw new Error('sem endereço local: confira Wi-Fi e VPN');
+      return encode(desc as RTCSessionDescription);
     } catch (err) {
       if (this.pendingOffer === peer) {
         this.pendingOffer = null;
@@ -414,7 +421,9 @@ class Mesh {
       await pc.setLocalDescription(answer);
       await iceDone;
       if (this.guest !== conn) throw new Error('entrada cancelada');
-      return encode(pc.localDescription as RTCSessionDescription, this.clientId);
+      const desc = pc.localDescription;
+      if (!temCandidatoLocal(desc)) throw new Error('sem endereço local: confira Wi-Fi e VPN');
+      return encode(desc as RTCSessionDescription, this.clientId);
     } catch (err) {
       if (this.guest === conn) {
         this.closeGuest();

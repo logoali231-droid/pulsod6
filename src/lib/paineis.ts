@@ -1,4 +1,4 @@
-import type { Character, ModuleKey, PainelState, Relogio } from '../types';
+import type { Character, ModuleKey, PainelState, PartyState, Relogio, VeiculoState } from '../types';
 import { uid, clamp } from './dice';
 
 export const BASE_ATIVOS: { key: keyof PainelState['base']['ativos']; name: string; hint: string }[] = [
@@ -23,7 +23,7 @@ export function emptyPainel(): PainelState {
   return {
     base: { ativos: { defesa: 0, recurso: 0, oficina: 0, alcance: 0 }, fila: [] },
     dominio: { ativos: { agentes: 0, bens: 0, influencia: 0, recursos: 0 }, periodo: [] },
-    veiculo: { nome: '', integridade: 0, blindagem: 0, zona: 0 },
+    veiculo: { nome: '', integridade: 5, integridadeMax: 5, blindagem: 1, manobrabilidade: 0, zona: 1 },
     pistas: [],
     relogios: [],
     receitas: [],
@@ -31,9 +31,17 @@ export function emptyPainel(): PainelState {
   };
 }
 
-/** Ativos totais que a Base pode ter: nível + 1. */
+/**
+ * Teto de CADA ativo da Base: nível + 1 (Módulo 6). Nível 3 permite
+ * 4/4/4/4 — não é um orçamento total (ver DECISOES #53).
+ */
+export function baseAtivoTeto(nivel: number): number {
+  return clamp(nivel + 1, 1, 4);
+}
+
+/** Legado: teto por ativo a partir da ficha antiga. */
 export function baseAtivosTotal(c: Character): number {
-  return clamp((c.moduleValues?.base ?? 0) + 1, 1, 5);
+  return baseAtivoTeto(c.moduleValues?.base ?? 0);
 }
 
 export function baseAtivosUsados(c: Character): number {
@@ -63,5 +71,88 @@ export function withDefaultClock(c: Character, key: ModuleKey): Relogio[] {
 /** Ações do Domínio ainda disponíveis no Período (a organização tem 1 por Período). */
 export function dominioAcoesLivres(c: Character): string[] {
   const usadas = c.paineis.dominio.periodo ?? [];
-  return DOMINIO_ACOES.filter((a) => !usadas.includes(a));
+  return usadas.length >= 1 ? [] : DOMINIO_ACOES;
+}
+
+export function emptyParty(): PartyState {
+  const painel = emptyPainel();
+  return {
+    comida: 0,
+    estoque: 2,
+    relogios: [],
+    pistas: [],
+    base: { ...painel.base, nivel: 0 },
+    dominio: { ...painel.dominio, poder: 0 },
+    veiculo: painel.veiculo,
+    contratos: [],
+    modules: {},
+    sucessoParcial: false,
+    criticoSeis: false,
+  };
+}
+
+const num = (v: unknown, min: number, max: number, padrao: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? clamp(Math.floor(v), min, max) : padrao;
+
+/**
+ * Normaliza o estado da mesa e, se ele ainda não existir, semeia a partir
+ * dos painéis antigos das fichas (maior valor encontrado), sem apagar nada
+ * das fichas — a migração é só leitura.
+ */
+export function migrateParty(raw: PartyState | null | undefined, chars: Character[]): PartyState {
+  const base = emptyParty();
+  if (raw && typeof raw === 'object') {
+    return {
+      ...base,
+      ...raw,
+      comida: num(raw.comida, 0, 4, 0),
+      estoque: num(raw.estoque, 0, 4, 2),
+      relogios: Array.isArray(raw.relogios) ? raw.relogios : [],
+      pistas: Array.isArray(raw.pistas) ? raw.pistas : [],
+      contratos: Array.isArray(raw.contratos) ? raw.contratos : [],
+      base: { ...base.base, ...(raw.base ?? {}), nivel: num(raw.base?.nivel, 0, 3, 0) },
+      dominio: { ...base.dominio, ...(raw.dominio ?? {}), poder: num(raw.dominio?.poder, 0, 4, 0) },
+      veiculo: { ...base.veiculo, ...(raw.veiculo ?? {}) } as VeiculoState,
+      modules: raw.modules ?? {},
+    };
+  }
+  const party = emptyParty();
+  const partyChars = chars.filter((c) => !c.npc);
+  const fonte = partyChars.length ? partyChars : chars;
+  party.comida = clamp(Math.max(0, ...fonte.map((c) => c.paineis?.comida ?? 0)), 0, 4);
+  party.estoque = clamp(
+    Math.max(0, ...fonte.map((c) => c.moduleValues?.sobrevivencia ?? 0)) || 2,
+    0,
+    4
+  );
+  const relogios = new Map<string, Relogio>();
+  for (const c of fonte)
+    for (const r of c.paineis?.relogios ?? []) {
+      const atual = relogios.get(r.module);
+      if (!atual || r.value > atual.value) relogios.set(r.module, r);
+    }
+  party.relogios = [...relogios.values()];
+  party.pistas = fonte.flatMap((c) => c.paineis?.pistas ?? []);
+  const comBase = fonte.reduce<Character | null>(
+    (melhor, c) =>
+      (c.moduleValues?.base ?? 0) > (melhor?.moduleValues?.base ?? -1) ? c : melhor,
+    null
+  );
+  if (comBase) {
+    party.base = { ...comBase.paineis.base, nivel: clamp(comBase.moduleValues?.base ?? 0, 0, 3) };
+  }
+  const comDominio = fonte.reduce<Character | null>(
+    (melhor, c) =>
+      (c.moduleValues?.dominio ?? 0) > (melhor?.moduleValues?.dominio ?? -1) ? c : melhor,
+    null
+  );
+  if (comDominio) {
+    party.dominio = {
+      ...comDominio.paineis.dominio,
+      poder: clamp(comDominio.moduleValues?.dominio ?? 0, 0, 4),
+    };
+  }
+  const comVeiculo = fonte.find((c) => c.paineis?.veiculo?.nome);
+  if (comVeiculo) party.veiculo = { ...base.veiculo, ...comVeiculo.paineis.veiculo };
+  return party;
 }

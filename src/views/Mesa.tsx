@@ -1,16 +1,21 @@
 import { useRef, useState } from 'react';
-import type { Character } from '../types';
+import type { Character, PartyState } from '../types';
 import { usePersistentState } from '../lib/store';
 import { useTheme, THEMES } from '../lib/theme';
 import { clamp } from '../lib/dice';
-import { isModuleOn, moduleValue } from '../data/modules';
-import { vitMax } from '../lib/rules';
-import { MARKET, acessoTexto, rollLoot } from '../data/market';
+import { MODULES, isModuleOn } from '../data/modules';
+import { applyDamage, descanso, vitMax } from '../lib/rules';
+import { MARKET, TESOURO_FONTES, acessoTexto, rollLoot } from '../data/market';
+import type { LootResultado, TesouroFonte } from '../data/market';
 
 interface Props {
   chars: Character[];
   setChars: React.Dispatch<React.SetStateAction<Character[]>>;
+  party: PartyState;
+  setParty: React.Dispatch<React.SetStateAction<PartyState>>;
 }
+
+const EXPORT_VERSION = 2;
 
 function diasDesde(ts: number | null): string {
   if (!ts) return 'nunca';
@@ -20,7 +25,67 @@ function diasDesde(ts: number | null): string {
   return `há ${dias} dias`;
 }
 
-export default function Mesa({ chars, setChars }: Props) {
+function carimbo(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+}
+
+function baixar(nome: string, corpo: string) {
+  const url = URL.createObjectURL(new Blob([corpo], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nome;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function coletarTudo(): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key || !key.startsWith('pulso.') || key.endsWith('.corrompido')) continue;
+    try {
+      data[key] = JSON.parse(localStorage.getItem(key) ?? 'null');
+    } catch {
+      /* chave estranha: ignora */
+    }
+  }
+  return data;
+}
+
+/** Valida um backup antes de tocar em qualquer coisa (#142/#149). */
+function validarBackup(parsed: unknown): { data: Record<string, unknown>; resumo: string } {
+  if (!parsed || typeof parsed !== 'object') throw new Error('arquivo não é um objeto JSON');
+  const p = parsed as { app?: unknown; version?: unknown; data?: unknown; exportadoEm?: unknown };
+  if (p.app !== 'Pulso d6') throw new Error('não é um backup do Pulso d6');
+  const version = typeof p.version === 'number' ? p.version : 1;
+  if (version > EXPORT_VERSION)
+    throw new Error(`backup da versão ${version}, mais nova que a do app (${EXPORT_VERSION}); atualize o app antes`);
+  if (!p.data || typeof p.data !== 'object' || Array.isArray(p.data)) throw new Error('backup sem bloco de dados');
+  const data = p.data as Record<string, unknown>;
+  const chaves = Object.keys(data).filter((k) => k.startsWith('pulso.'));
+  if (!chaves.length) throw new Error('backup sem nenhuma chave pulso.*');
+  const fichas = data['pulso.characters.v1'];
+  if (fichas !== undefined) {
+    if (!Array.isArray(fichas)) throw new Error('lista de fichas inválida');
+    for (const f of fichas as Record<string, unknown>[]) {
+      if (!f || typeof f !== 'object' || typeof f.id !== 'string' || typeof f.name !== 'string' || !f.attrs)
+        throw new Error('ficha inválida dentro do backup');
+    }
+  }
+  const party = data['pulso.party.v1'];
+  if (party !== undefined && (typeof party !== 'object' || party === null || Array.isArray(party)))
+    throw new Error('estado da mesa inválido');
+  const resumo =
+    `versão ${version}` +
+    (typeof p.exportadoEm === 'string' ? `, exportado em ${new Date(p.exportadoEm).toLocaleString('pt-BR')}` : '') +
+    ` · ${chaves.length} bloco(s)` +
+    (Array.isArray(fichas) ? ` · ${(fichas as unknown[]).length} ficha(s): ${(fichas as { name: string }[]).map((f) => f.name).join(', ')}` : '');
+  return { data, resumo };
+}
+
+export default function Mesa({ chars, setChars, party, setParty }: Props) {
   const [theme, setTheme] = useTheme();
   const [lastBackup, setLastBackup] = usePersistentState<number | null>('pulso.lastBackup', null);
   const [ultimaSessao] = useState<number | null>(() => {
@@ -30,67 +95,168 @@ export default function Mesa({ chars, setChars }: Props) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [aviso, setAviso] = useState('');
   const [riqueza, setRiqueza] = useState(2);
-  const [loot, setLoot] = useState<{ d6: number; titulo: string; detalhe: string } | null>(null);
+  const [loot, setLoot] = useState<LootResultado | null>(null);
+  const [fonteTesouro, setFonteTesouro] = useState<TesouroFonte>('bandidos');
+  const [fichaExport, setFichaExport] = useState('');
+  const [gatilhos, setGatilhos] = useState([false, false, false]);
 
-  const party = chars.filter((c) => c.inParty);
+  const grupo = chars.filter((c) => c.inParty && !c.npc);
   const backupVelho = !lastBackup || Date.now() - lastBackup > 7 * 86400000;
+  const sobrevivenciaMesa = party.modules?.sobrevivencia === true;
+  const culinariaMesa = party.modules?.culinaria === true || grupo.some((c) => isModuleOn(c, 'culinaria'));
 
   function exportAll() {
-    const data: Record<string, unknown> = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key || !key.startsWith('pulso.')) continue;
-      try {
-        data[key] = JSON.parse(localStorage.getItem(key) ?? 'null');
-      } catch {
-        /* chave estranha: ignora */
-      }
-    }
-    const corpo = JSON.stringify({ app: 'Pulso d6', version: 1, exportadoEm: new Date().toISOString(), data }, null, 2);
-    const url = URL.createObjectURL(new Blob([corpo], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `pulso-d6-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const corpo = JSON.stringify(
+      { app: 'Pulso d6', version: EXPORT_VERSION, exportadoEm: new Date().toISOString(), data: coletarTudo() },
+      null,
+      2
+    );
+    baixar(`pulso-d6-backup-${carimbo()}.json`, corpo);
     setLastBackup(Date.now());
     setAviso('Backup baixado. Guarde o arquivo fora do navegador.');
   }
 
+  function exportOne() {
+    const c = chars.find((x) => x.id === (fichaExport || chars[0]?.id));
+    if (!c) return;
+    const corpo = JSON.stringify(
+      { app: 'Pulso d6', version: EXPORT_VERSION, tipo: 'ficha', exportadoEm: new Date().toISOString(), ficha: c },
+      null,
+      2
+    );
+    baixar(`pulso-d6-ficha-${c.name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-${carimbo()}.json`, corpo);
+    setAviso(`Ficha de ${c.name} exportada.`);
+  }
+
   async function importAll(file: File) {
     try {
-      const parsed = JSON.parse(await file.text()) as { data?: Record<string, unknown> };
-      const data = parsed.data;
-      if (!data || typeof data !== 'object') throw new Error('formato');
+      const parsed = JSON.parse(await file.text()) as { tipo?: unknown; ficha?: unknown };
+      // Ficha única: entra ao lado das atuais, sem apagar nada.
+      if (parsed.tipo === 'ficha') {
+        const f = parsed.ficha as Character | undefined;
+        if (!f || typeof f.id !== 'string' || typeof f.name !== 'string' || !f.attrs)
+          throw new Error('ficha inválida');
+        const existe = chars.some((c) => c.id === f.id);
+        if (!confirm(`Importar a ficha “${f.name}”? ${existe ? 'Já existe uma ficha com esse id: ela será substituída.' : 'Ela entra ao lado das fichas atuais.'}`))
+          return;
+        setChars((prev) => (existe ? prev.map((c) => (c.id === f.id ? f : c)) : [...prev, f]));
+        setAviso(`Ficha “${f.name}” importada.`);
+        return;
+      }
+      const { data, resumo } = validarBackup(parsed);
       const chaves = Object.keys(data).filter((k) => k.startsWith('pulso.'));
-      if (!chaves.length) throw new Error('sem dados');
-      if (!confirm(`Importar ${chaves.length} bloco(s) de dados e substituir o que está salvo agora?`)) return;
+      if (
+        !confirm(
+          `Importar este backup e SUBSTITUIR os dados atuais?\n\n${resumo}\n\nUm backup do estado atual será baixado antes, por segurança.`
+        )
+      )
+        return;
+      // Backup prévio automático do estado atual (#141–145).
+      baixar(
+        `pulso-d6-antes-do-import-${carimbo()}.json`,
+        JSON.stringify({ app: 'Pulso d6', version: EXPORT_VERSION, exportadoEm: new Date().toISOString(), data: coletarTudo() }, null, 2)
+      );
       for (const k of chaves) localStorage.setItem(k, JSON.stringify(data[k]));
       location.reload();
-    } catch {
-      setAviso('Arquivo inválido. Use um backup exportado por este app.');
+    } catch (err) {
+      setAviso(`Import recusado: ${err instanceof Error ? err.message : 'arquivo inválido'}. Nada foi alterado.`);
     }
   }
 
-  function periodo(tipo: 'dia' | 'longo' | 'total' | 'lacos') {
+  const noGrupo = (c: Character) => c.inParty && !c.npc;
+
+  function descansar(tipo: 'curto' | 'longo' | 'total') {
+    const notas: string[] = [];
     setChars((prev) =>
       prev.map((c) => {
-        if (tipo === 'dia') {
-          if (!isModuleOn(c, 'culinaria')) return c;
-          if (c.paineis.comida > 0) return { ...c, paineis: { ...c.paineis, comida: c.paineis.comida - 1 } };
-          return { ...c, fadiga: clamp(c.fadiga + 1, 0, 3) };
+        if (!noGrupo(c) || c.morto) return c;
+        let atual = c;
+        // Doente perde 1d3 Vit no descanso longo (#111).
+        if (tipo === 'longo' && c.doente) {
+          const dano = 1 + Math.floor(Math.random() * 3);
+          const d = applyDamage(c.vit, vitMax(c), dano, 0, c.morrendo);
+          atual = { ...c, vit: d.vit, morrendo: d.morrendo, morto: d.morto };
+          notas.push(`${c.name} doente: −${dano} Vit`);
         }
-        if (tipo === 'longo') {
-          return { ...c, fadiga: clamp(c.fadiga - 1, 0, 3), vit: clamp(c.vit + c.attrs.corpo, 0, vitMax(c)) };
-        }
-        if (tipo === 'total') {
-          return { ...c, vit: vitMax(c), fadiga: 0, estabilizado: false, morrendo: false, inconsciente: false };
-        }
-        return { ...c, sessions: c.sessions + 1, lacos: c.lacos.map((l) => ({ ...l, value: clamp(l.value + 1, 0, 3) })) };
+        const r = descanso(atual, tipo);
+        // Na escassez, Fadiga só sai com Descanso Seguro (gasta Estoque) (#60).
+        const fadiga = sobrevivenciaMesa && tipo !== 'curto' ? atual.fadiga : r.fadiga;
+        return {
+          ...atual,
+          vit: r.vit,
+          fadiga,
+          morrendo: r.vit > 0 ? false : atual.morrendo,
+          // Descanso longo com os aliados recupera 1 ponto de cada Laço (#51).
+          lacos:
+            tipo === 'longo'
+              ? atual.lacos.map((l) => ({ ...l, points: clamp((l.points ?? l.value) + 1, 0, l.value) }))
+              : atual.lacos,
+        };
       })
     );
-    const nomes = { dia: 'Novo dia', longo: 'Descanso longo', total: 'Descanso total', lacos: 'Fim de sessão' }[tipo];
-    setAviso(`${nomes} aplicado em ${party.length} personagem(ns) do grupo.`);
+    const nomes = { curto: 'Descanso curto (+1 Vit)', longo: 'Descanso longo (+Corpo Vit, −1 Fadiga, +1 ponto por Laço)', total: 'Descanso total (metade da Vit máxima, Fadiga 0)' };
+    setAviso(
+      `${nomes[tipo]} aplicado em ${grupo.length} personagem(ns) do grupo (NPCs e quem está fora da sessão não descansam).` +
+        (sobrevivenciaMesa && tipo !== 'curto' ? ' Sobrevivência ligada: a Fadiga NÃO saiu — use Descanso Seguro.' : '') +
+        (notas.length ? ` ${notas.join(' · ')}` : '')
+    );
+  }
+
+  function descansoSeguro() {
+    if (party.estoque <= 0) {
+      setAviso('Sem Estoque: descanso não remove Fadiga na escassez.');
+      return;
+    }
+    setParty((p) => ({ ...p, estoque: clamp(p.estoque - 1, 0, 4) }));
+    setChars((prev) => prev.map((c) => (noGrupo(c) && !c.morto ? { ...c, fadiga: clamp(c.fadiga - 1, 0, 3) } : c)));
+    setAviso(`Descanso Seguro: −1 Estoque do grupo, −1 Fadiga em ${grupo.length} personagem(ns) (local protegido).`);
+  }
+
+  function novoDia() {
+    if (sobrevivenciaMesa) {
+      if (party.estoque > 0) {
+        setParty((p) => ({ ...p, estoque: clamp(p.estoque - 1, 0, 4) }));
+        setAviso(`Novo dia: o grupo consumiu 1 de Estoque (restam ${party.estoque - 1}).`);
+      } else {
+        setChars((prev) => prev.map((c) => (noGrupo(c) && !c.morto ? { ...c, fadiga: clamp(c.fadiga + 1, 0, 3) } : c)));
+        setAviso('Novo dia sem Estoque: +1 Fadiga para todo o grupo.');
+      }
+      return;
+    }
+    if (culinariaMesa) {
+      if (party.comida > 0) {
+        setParty((p) => ({ ...p, comida: clamp(p.comida - 1, 0, 4) }));
+        setAviso(`Novo dia: o grupo consumiu 1 da Reserva de comida (restam ${party.comida - 1}).`);
+      } else {
+        setChars((prev) => prev.map((c) => (noGrupo(c) && !c.morto ? { ...c, fadiga: clamp(c.fadiga + 1, 0, 3) } : c)));
+        setAviso('Novo dia sem Reserva: fome, +1 Fadiga para todo o grupo.');
+      }
+      return;
+    }
+    setAviso('Novo dia: nem Sobrevivência nem Culinária ligados na mesa — nada a consumir.');
+  }
+
+  function fimDeSessao() {
+    const xp = gatilhos.filter(Boolean).length;
+    setChars((prev) =>
+      prev.map((c) =>
+        noGrupo(c)
+          ? {
+              ...c,
+              sessions: c.sessions + 1,
+              xp: c.xp + xp,
+              // Nível de Laço NÃO sobe por sessão: volta 1 ponto gasto de cada Laço (#50).
+              lacos: c.lacos.map((l) => ({ ...l, points: clamp((l.points ?? l.value) + 1, 0, l.value) })),
+            }
+          : c
+      )
+    );
+    setGatilhos([false, false, false]);
+    setAviso(
+      `Fim de sessão: +1 sessão e 1 ponto recuperado por Laço em ${grupo.length} personagem(ns)` +
+        (xp ? `, +${xp} XP pelos gatilhos marcados` : '') +
+        '. Nível de Laço só sobe por eventos na ficção.'
+    );
   }
 
   return (
@@ -99,7 +265,7 @@ export default function Mesa({ chars, setChars }: Props) {
         <div>
           <h2>Mesa: dados e ajustes</h2>
           <p>
-            Backup de tudo, ficha em PDF, mercado e tesouro, o relógio de Períodos e o tema do cenário.
+            Backup de tudo, módulos da mesa, o relógio de Períodos e o tema do cenário.
             Nada sai deste aparelho sem você mandar.
           </p>
         </div>
@@ -121,12 +287,12 @@ export default function Mesa({ chars, setChars }: Props) {
             Tudo vive no localStorage deste navegador. Limpar os dados do site apaga a campanha.
             {backupVelho && ' Baixe um backup: faz mais de uma semana.'}
           </div>
-          <div className="row">
+          <div className="row" style={{ flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={exportAll}>
               ⬇️ Exportar tudo em JSON
             </button>
             <button className="btn" onClick={() => fileRef.current?.click()}>
-              ⬆️ Importar backup
+              ⬆️ Importar
             </button>
             <input
               ref={fileRef}
@@ -140,9 +306,19 @@ export default function Mesa({ chars, setChars }: Props) {
               }}
             />
           </div>
+          <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+            <select className="select" style={{ width: 170 }} value={fichaExport || chars[0]?.id || ''} onChange={(ev) => setFichaExport(ev.target.value)}>
+              {chars.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+            <button className="btn sm" disabled={!chars.length} onClick={exportOne}>
+              ⬇️ Exportar uma ficha
+            </button>
+          </div>
           <div className="tiny muted" style={{ marginTop: 10 }}>
-            Última sessão aberta {diasDesde(ultimaSessao)}. Ficha em PDF: abra a ficha e use “🖨️ PDF”
-            (escolha “Salvar como PDF”).
+            Importar valida versão e formato, mostra o resumo do que muda e baixa um backup do estado atual antes de substituir.
+            Última sessão aberta {diasDesde(ultimaSessao)}. Ficha em PDF: abra a ficha e use “🖨️ PDF”.
           </div>
         </div>
 
@@ -150,18 +326,58 @@ export default function Mesa({ chars, setChars }: Props) {
           <h3>Tema do cenário</h3>
           <div className="row" style={{ gap: 8 }}>
             {THEMES.map((t) => (
-              <button
-                key={t.key}
-                className={`chip ${theme === t.key ? 'active' : ''}`}
-                onClick={() => setTheme(t.key)}
-              >
+              <button key={t.key} className={`chip ${theme === t.key ? 'active' : ''}`} onClick={() => setTheme(t.key)}>
                 {t.name}
               </button>
             ))}
           </div>
           <div className="tiny muted" style={{ marginTop: 10 }}>
-            {THEMES.find((t) => t.key === theme)?.hint}. O tema muda a paleta do app, não as regras.
+            {THEMES.find((t) => t.key === theme)?.hint}. O tema muda a paleta do app, não as regras — quem liga regra é o pacote de módulos abaixo e na ficha.
           </div>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="row between">
+          <h3 style={{ marginBottom: 0 }}>Módulos da mesa</h3>
+          <span className="tiny muted">escolha de cenário: vale para todos (a ficha pode ligar os dela também)</span>
+        </div>
+        <div className="row" style={{ gap: 5, marginTop: 10, flexWrap: 'wrap' }}>
+          {MODULES.map((m) => {
+            const on = party.modules?.[m.key] === true;
+            return (
+              <button
+                key={m.key}
+                className={`chip ${on ? 'active' : ''}`}
+                onClick={() => setParty((p) => ({ ...p, modules: { ...p.modules, [m.key]: !on } }))}
+              >
+                {m.icon} {m.n}. {m.name}
+              </button>
+            );
+          })}
+        </div>
+        <div className="row" style={{ gap: 16, marginTop: 12, flexWrap: 'wrap' }}>
+          <label className="row small" style={{ gap: 5 }}>
+            <input
+              type="checkbox"
+              checked={party.sucessoParcial}
+              onChange={(ev) => setParty((p) => ({ ...p, sucessoParcial: ev.target.checked }))}
+            />
+            Sucesso parcial (regra opcional)
+          </label>
+          <label className="row small" style={{ gap: 5 }}>
+            <input
+              type="checkbox"
+              checked={party.criticoSeis}
+              onChange={(ev) => setParty((p) => ({ ...p, criticoSeis: ev.target.checked }))}
+            />
+            Crítico no 6 (6 = 2 sucessos)
+          </label>
+        </div>
+        <div className="tiny muted" style={{ marginTop: 8 }}>
+          Estado do grupo: Reserva de comida {party.comida}/4 · Estoque {party.estoque}/4 ·{' '}
+          {party.relogios.length} relógio(s) · Base nível {party.base.nivel} · Domínio Poder {party.dominio.poder} ·{' '}
+          Veículo {party.veiculo.nome || 'sem nome'} (Int {party.veiculo.integridade}/{party.veiculo.integridadeMax ?? 5})
         </div>
       </div>
 
@@ -169,31 +385,59 @@ export default function Mesa({ chars, setChars }: Props) {
         <div className="panel">
           <div className="row between">
             <h3 style={{ marginBottom: 0 }}>Períodos e descanso</h3>
-            <span className="tiny muted">{party.length} no grupo</span>
+            <span className="tiny muted">{grupo.length} no grupo</span>
           </div>
           <div className="tiny muted" style={{ margin: '6px 0 12px' }}>
-            Aplica no grupo: comida gasta reserva, descanso cura Vitalidade e remove Fadiga.
+            Aplica só em quem está no grupo (não NPC). Reserva/Estoque são do grupo: consomem 1×, não 1× por ficha.
           </div>
-          <div className="row" style={{ gap: 6 }}>
-            <button className="btn sm" onClick={() => periodo('dia')}>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <button className="btn sm" onClick={novoDia}>
               ☀️ Novo dia
             </button>
-            <button className="btn sm" onClick={() => periodo('longo')}>
+            <button className="btn sm" onClick={() => descansar('curto')}>
+              ⏸️ Descanso curto
+            </button>
+            <button className="btn sm" onClick={() => descansar('longo')}>
               🌙 Descanso longo
             </button>
-            <button className="btn sm" onClick={() => periodo('total')}>
+            <button className="btn sm" onClick={() => descansar('total')}>
               💤 Descanso total
             </button>
-            <button className="btn sm" onClick={() => periodo('lacos')}>
-              🤝 Fim de sessão
-            </button>
+            {sobrevivenciaMesa && (
+              <button className="btn sm" onClick={descansoSeguro}>
+                🏕️ Descanso Seguro (−1 Estoque)
+              </button>
+            )}
           </div>
           <ul className="small muted" style={{ margin: '12px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>
-            <li>Novo dia: gasta 1 de comida de quem tem o módulo Culinária. Sem reserva, +1 Fadiga.</li>
-            <li>Descanso longo: −1 Fadiga e +Corpo de Vitalidade.</li>
-            <li>Descanso total: Vitalidade cheia e Fadiga 0.</li>
-            <li>Fim de sessão: +1 em cada Laço (até 3) e +1 sessão na ficha.</li>
+            <li>Novo dia: consome 1 de Estoque (Sobrevivência) ou 1 da Reserva (Culinária) do grupo. Zerado: +1 Fadiga em todos.</li>
+            <li>Descanso curto (1 cena): +1 Vitalidade.</li>
+            <li>Descanso longo: +Corpo de Vitalidade, −1 Fadiga, +1 ponto por Laço. Doente perde 1d3 Vit.</li>
+            <li>Descanso total (1 dia): metade da Vitalidade máxima, Fadiga 0.</li>
+            {sobrevivenciaMesa && <li>Na escassez, Fadiga só sai no Descanso Seguro (−1 Estoque + local protegido).</li>}
           </ul>
+
+          <div className="tiny muted" style={{ margin: '14px 0 6px' }}>
+            Fim de sessão · XP por gatilhos (máx. 3/sessão, vale para o grupo)
+          </div>
+          <div className="check-list">
+            {['Compareceu a sessão inteira', 'Avançou o objetivo/trama', 'Boa interpretação ou usou uma Desvantagem'].map((label, i) => (
+              <label key={label} className="row small" style={{ gap: 5 }}>
+                <input
+                  type="checkbox"
+                  checked={gatilhos[i]}
+                  onChange={(ev) => setGatilhos(gatilhos.map((g, idx) => (idx === i ? ev.target.checked : g)))}
+                />
+                {label} (+1 XP)
+              </label>
+            ))}
+          </div>
+          <button className="btn sm" style={{ marginTop: 8 }} onClick={fimDeSessao}>
+            🤝 Fim de sessão
+          </button>
+          <div className="tiny muted" style={{ marginTop: 6 }}>
+            Recupera 1 ponto gasto de cada Laço e conta a sessão. O nível do Laço não sobe sozinho.
+          </div>
         </div>
 
         <div className="panel">
@@ -209,7 +453,8 @@ export default function Mesa({ chars, setChars }: Props) {
             </div>
           </div>
           <div className="tiny muted" style={{ margin: '6px 0 10px' }}>
-            Acesso ≤ Riqueza é automático. Acesso = Riqueza + 1 pede teste de Presença + Saber (Dif 2).
+            Acesso ≤ Riqueza − 2: automático · Riqueza − 1 ou Riqueza: automático 1× por Período ·
+            Riqueza + 1: teste Presença + Saber (Dif 2). Comprar de verdade é na ficha (mercado do personagem).
           </div>
           <div className="market">
             {MARKET.map((m) => (
@@ -220,53 +465,29 @@ export default function Mesa({ chars, setChars }: Props) {
                     {m.note} · {m.spaces} espaço(s)
                   </div>
                 </div>
-                <span className={`chip ${m.acesso <= riqueza ? 'active' : ''}`}>Acesso {m.acesso}</span>
+                <span className={`chip ${m.acesso !== null && m.acesso <= riqueza ? 'active' : ''}`}>{m.acesso !== null ? `Acesso ${m.acesso}` : 'sem Acesso'}</span>
                 <span className="tiny muted">{acessoTexto(riqueza, m)}</span>
               </div>
             ))}
           </div>
-          <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn sm primary" onClick={() => setLoot(rollLoot(riqueza))}>
-              🎲 Sortear tesouro
+          <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
+            <select className="select" style={{ width: 190 }} value={fonteTesouro} onChange={(ev) => setFonteTesouro(ev.target.value as TesouroFonte)}>
+              {TESOURO_FONTES.map((f) => (
+                <option key={f.fonte} value={f.fonte}>{f.rotulo} (temp. {f.riquezaTemp})</option>
+              ))}
+            </select>
+            <button className="btn sm primary" onClick={() => setLoot(rollLoot(fonteTesouro))}>
+              🎲 Tesouro da fonte
             </button>
           </div>
           {loot && (
             <div className="hint-box" style={{ marginTop: 10 }}>
-              <strong>
-                1d6 = {loot.d6} → {loot.titulo}
-              </strong>
+              <strong>{loot.titulo}</strong>
               <div className="tiny muted" style={{ marginTop: 4 }}>
                 {loot.detalhe}
               </div>
             </div>
           )}
-        </div>
-      </div>
-
-      <div className="panel">
-        <h3>Base, Domínio e Veículos</h3>
-        <div className="tiny muted" style={{ marginBottom: 10 }}>
-          Esses módulos guardam mais que um número. Abra a ficha, ligue o módulo e o painel aparece lá.
-        </div>
-        <div className="grid g3">
-          {party.map((c) => (
-            <div key={c.id} className="stat">
-              <div className="k">{c.name}</div>
-              <div className="v" style={{ fontSize: 15 }}>
-                {isModuleOn(c, 'base') && <div>🏠 Base nível {moduleValue(c, 'base')}</div>}
-                {isModuleOn(c, 'dominio') && <div>👑 Poder {moduleValue(c, 'dominio')}</div>}
-                {isModuleOn(c, 'veiculos') && (
-                  <div>
-                    🚀 {c.paineis.veiculo.nome || 'Veículo'} · Int {c.paineis.veiculo.integridade} · Blind{' '}
-                    {c.paineis.veiculo.blindagem}
-                  </div>
-                )}
-                {!isModuleOn(c, 'base') && !isModuleOn(c, 'dominio') && !isModuleOn(c, 'veiculos') && (
-                  <span className="tiny muted">sem módulo de estrutura</span>
-                )}
-              </div>
-            </div>
-          ))}
         </div>
       </div>
     </>

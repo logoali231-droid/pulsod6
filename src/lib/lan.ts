@@ -1,4 +1,4 @@
-import type { Character } from '../types';
+import type { Character, PartyState } from '../types';
 
 /**
  * Mesa na mesma rede, sem servidor.
@@ -12,7 +12,15 @@ import type { Character } from '../types';
 export type LanMessage =
   | { type: 'chat'; id: string; author: string; text: string; at: number }
   | { type: 'roll'; id: string; author: string; label: string; detail: string; ok: boolean; at: number }
-  | { type: 'snapshot'; id: string; author: string; chars: Character[]; at: number };
+  | {
+      type: 'snapshot';
+      id: string;
+      author: string;
+      chars: Character[];
+      /** Estado da mesa; opcional para compatibilidade com versões antigas. */
+      party?: PartyState;
+      at: number;
+    };
 
 export interface MeshState {
   status: 'off' | 'waiting' | 'connected' | 'closed' | 'error';

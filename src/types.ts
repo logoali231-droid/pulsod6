@@ -29,7 +29,30 @@ export interface Specialization {
 export interface Loaco {
   id: string;
   name: string;
+  /** Nível do Laço (0–3). Sobe por eventos na ficção, não por sessão. */
   value: number;
+  /** Pontos gastáveis deste Laço; teto = nível. Recupera 1 por sessão. */
+  points?: number;
+}
+
+export interface Implante {
+  id: string;
+  name: string;
+  /** 1 ou 2 (upgrade custa 3 XP). */
+  nivel: number;
+  /** Custo da tabela do Módulo 2: espaços ocupados… */
+  espacos: number;
+  /** …ou perda de Presença (0 ou 1), conforme a tabela. */
+  presenca: number;
+}
+
+export interface Contrato {
+  id: string;
+  texto: string;
+  /** 'simples' = Laço 1; 'garantia' = Ativo empenhado. */
+  tipo: 'simples' | 'garantia';
+  garantia: string;
+  quebrado: boolean;
 }
 
 export interface SheetTemplate {
@@ -66,7 +89,11 @@ export interface DominioState {
 export interface VeiculoState {
   nome: string;
   integridade: number;
+  integridadeMax: number;
+  /** 1–4 (Módulo 11). */
   blindagem: number;
+  /** Soma ao Conduzir do piloto (montaria ágil: +1). */
+  manobrabilidade: number;
   /** 0 Colado, 1 Perto, 2 Longe, 3 Fugiu. */
   zona: number;
 }
@@ -75,6 +102,8 @@ export interface Pista {
   id: string;
   text: string;
   achada: boolean;
+  /** Conclusão que a pista sustenta (Regra dos Três: 3 por conclusão). */
+  conclusao?: string;
 }
 
 export interface Relogio {
@@ -95,6 +124,30 @@ export interface PainelState {
   receitas: string[];
   /** Reserva de comida: 0 = +1 Fadiga por dia. */
   comida: number;
+}
+
+/**
+ * Estado da mesa/grupo (não de um personagem): recursos que os livros tratam
+ * como do grupo — Reserva de comida, Estoque, relógios, Base, Domínio,
+ * veículo, pistas e contratos. Persistido em `pulso.party.v1`; na primeira
+ * abertura é semeado a partir dos painéis antigos das fichas.
+ */
+export interface PartyState {
+  /** Reserva de comida do grupo (0–4). 0 = +1 Fadiga/dia. */
+  comida: number;
+  /** Estoque de suprimentos do grupo (0–4, Módulo 10). */
+  estoque: number;
+  relogios: Relogio[];
+  pistas: Pista[];
+  base: BaseState & { nivel: number };
+  dominio: DominioState & { poder: number };
+  veiculo: VeiculoState;
+  contratos: Contrato[];
+  /** Módulos ligados na mesa (escolha de cenário), além dos da ficha. */
+  modules: Partial<Record<ModuleKey, boolean>>;
+  /** Regras opcionais do core ligadas na mesa. */
+  sucessoParcial: boolean;
+  criticoSeis: boolean;
 }
 
 export type ModuleKey =
@@ -120,6 +173,10 @@ export interface Character {
   concept: string;
   setting: string;
   wealth: number;
+  /** Riqueza Temporária (tesouro gastável, §20.1). */
+  wealthTemp: number;
+  /** Área do Saber: Ciências, Humanas ou Técnica (ficha §38). */
+  saberArea: string;
   npc: boolean;
   inParty: boolean;
   templateId: string;
@@ -134,6 +191,15 @@ export interface Character {
   estabilizado: boolean;
   inconsciente: boolean;
   morrendo: boolean;
+  morto: boolean;
+  doente: boolean;
+  /** Marca social (contrato quebrado/falência): −1 em testes sociais até ser limpa na ficção. */
+  marca: boolean;
+  fobia: string;
+  /** Atitude e Resistência Social quando a ficha é um NPC (§22). */
+  atitude: string;
+  resistenciaSocial: number | null;
+  zona: string;
   weapon: string;
   weaponDano: number;
   weaponEspacos: number;
@@ -147,6 +213,15 @@ export interface Character {
   lacosTemp: number;
   /** Rituais conhecidos, comprados com XP no módulo de Magia. */
   rituals: string[];
+  /** Poderes conhecidos (Módulo 12) e atributo base do Foco. */
+  poderes: string[];
+  poderAttr: 'corpo' | 'mente';
+  /** Implantes instalados (Módulo 2); o contador antigo vira esta lista. */
+  implantes: Implante[];
+  /** Elixires carregados (Módulo 5), 1 espaço cada. */
+  elixires: string[];
+  /** Tipo de cada desvantagem, para custo de remoção (trauma = 5 XP). */
+  disadvantageKinds: Record<string, 'criacao' | 'adquirida' | 'temporaria' | 'trauma'>;
   /** Painéis com mais de um número: Base, Domínio, Veículo, pistas, relógios, cozinha. */
   paineis: PainelState;
   /** Módulos opcionais ligados neste personagem. */
@@ -173,8 +248,14 @@ export interface Enemy {
   vit: number;
   vitMax: number;
   ameaca: number;
+  /** Truques conforme o arquétipo (Horda 0 … Lendário 4). */
+  tricks: string[];
+  /** Legado: primeiro truque, para encontros salvos antigos. */
   trick: string;
+  /** Fraqueza é opcional no livro; '' = nenhuma. */
   weakness: string;
+  reducao: number;
+  especialidade: string;
   desc: string;
 }
 
@@ -189,6 +270,8 @@ export interface Encounter {
   obstacle: string;
   consequence: string;
   complication: string;
+  tipo: string;
+  atos: { ato1: string; ato2: string; ato3: string };
   createdAt: number;
 }
 
@@ -206,6 +289,21 @@ export interface Combatant {
   isPC: boolean;
   characterId?: string;
   info: string;
+  zona: string;
+  acaoUsada: boolean;
+  movimentoUsado: boolean;
+  /** Bônus temporários: Defender Totalmente/Escudo Arcano e Mirar/Ajudar. */
+  bonusDefesa: number;
+  bonusAtaque: number;
+  estabilizado: boolean;
+  inconsciente: boolean;
+  morrendo: boolean;
+  morto: boolean;
+  /** Id do inimigo de origem, para não importar a mesma ficha 2×. */
+  enemyId?: string;
+  /** Ações por rodada (Lendário: 2). */
+  acoesPorRodada: number;
+  acoesRestantes: number;
 }
 
 export interface Combat {

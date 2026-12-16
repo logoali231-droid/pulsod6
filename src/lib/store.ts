@@ -8,6 +8,17 @@ export function usePersistentState<T>(key: string, initial: T, migrate?: (value:
       const parsed = JSON.parse(raw) as T;
       return migrate ? migrate(parsed) : parsed;
     } catch {
+      // JSON corrompido: guarda o original numa chave de resgate antes de
+      // qualquer gravação nova sobrescrevê-lo, e avisa a interface.
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw && !localStorage.getItem(`${key}.corrompido`)) {
+          localStorage.setItem(`${key}.corrompido`, raw);
+        }
+        window.dispatchEvent(new CustomEvent('pulso:storage-corrupt', { detail: { key } }));
+      } catch {
+        /* sem storage/window */
+      }
       return initial;
     }
   });

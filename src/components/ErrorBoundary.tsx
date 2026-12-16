@@ -28,14 +28,17 @@ export default class ErrorBoundary extends Component<Props, State> {
         <h3>Algo quebrou nesta tela</h3>
         <p className="small muted">
           Um erro interrompeu a exibição. Recarregue para tentar de novo. Se o erro voltar, o dado salvo
-          neste aparelho pode estar corrompido: limpar os dados apaga fichas, combates, encontros e
-          compêndio salvos aqui.
+          neste aparelho pode estar corrompido: limpar os dados apaga fichas, estado da mesa, combates, encontros,
+          compêndio e cópias de resgate salvos aqui.
         </p>
         <pre className="tiny muted" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
           {error.message || String(error)}
         </pre>
         <div className="row">
-          <button className="btn primary" onClick={() => location.reload()}>
+          <button className="btn primary" onClick={() => this.setState({ error: null })}>
+            Tentar de novo
+          </button>
+          <button className="btn" onClick={() => location.reload()}>
             Recarregar
           </button>
           <button

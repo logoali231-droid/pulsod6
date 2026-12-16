@@ -351,7 +351,7 @@ export default function Dice({ chars, party }: Props) {
                 <p className="small" style={{ color: 'var(--red)', marginBottom: 0 }}>
                   Falha crítica: complicação séria.
                   {result.autoSuccesses > 0 ? ' Os sucessos automáticos somam no total, mas não apagam a crítica.' : ''}
-                  {resultMeta.conjuracao ? ' Preço da magia — escolha um: Fadiga Mística (perde 1d3 de Vitalidade), Eco Distorcido (funciona com efeito colateral) ou +1 Estresse (se Sanidade ativa).' : ''}
+                  {resultMeta.conjuracao ? ' Falha crítica de magia: Fadiga Mística — perde 1d3 de Vitalidade ou ganha +1 Estresse.' : ''}
                   {resultMeta.improvisada ? ' A arma improvisada quebra.' : ''}
                 </p>
               )}

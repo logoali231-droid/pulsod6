@@ -470,6 +470,18 @@ table.table td { padding: 9px 9px; border-bottom: 1px solid rgba(54, 43, 77, 0.5
   .install-btn { flex: 1; justify-content: center; padding: 14px 16px; }
   .install-close { order: 2; }
   .install-float { right: 12px; left: 12px; text-align: center; }
+  /* Formulários e textos longos em telas de 390 px */
+  .panel { padding: 14px; }
+  .panel h3 { letter-spacing: 0.5px; }
+  .entry { padding: 12px; }
+  .entry h4, .entry p, .tag, .chip { overflow-wrap: anywhere; word-break: break-word; }
+  .field > span { line-height: 1.35; }
+  .stepper button { width: 40px; height: 40px; }
+  .stepper .val { min-width: 24px; }
+  .textarea { min-height: 84px; }
+  .input, .select, .textarea { max-width: 100%; }
+  .row > .btn { max-width: 100%; white-space: normal; }
+  .hint-box { overflow-wrap: anywhere; }
 }
 
 /* ---------- painéis dos módulos ---------- */

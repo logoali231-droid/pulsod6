@@ -44,12 +44,16 @@ export function riquezaEfetiva(riquezaBase: number, vantagens: string[] = []): n
   return Math.min(4, Math.max(0, Math.floor(riquezaBase) || 0) + recursos);
 }
 
+export function acessoPorRiqueza(riqueza: number, acesso: number): AcessoDegrau {
+  if (acesso <= riqueza - 2) return 'automatico';
+  if (acesso <= riqueza) return 'automatico-uma-vez';
+  if (acesso === riqueza + 1) return 'teste';
+  return 'fora';
+}
+
 export function acessoDegrau(riqueza: number, item: MarketItem): AcessoDegrau {
   if (item.acesso === null) return 'indefinido';
-  if (item.acesso <= riqueza - 2) return 'automatico';
-  if (item.acesso <= riqueza) return 'automatico-uma-vez';
-  if (item.acesso === riqueza + 1) return 'teste';
-  return 'fora';
+  return acessoPorRiqueza(riqueza, item.acesso);
 }
 
 export function acessoTexto(

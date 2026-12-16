@@ -161,11 +161,21 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
 
   async function criarMesa() {
     setErro('');
+    setAnswerIn('');
     try {
       setOffer(await mesh.createRoom());
     } catch {
       setErro('não foi possível criar o convite neste navegador');
     }
+  }
+
+  function cancelarConvite() {
+    mesh.cancelInvite();
+    setOffer('');
+    setAnswerIn('');
+    setJoinIn('');
+    setMyAnswer('');
+    setErro('');
   }
 
   async function entrarNaMesa() {
@@ -188,7 +198,7 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
 
   const lanChip =
     lan.status === 'connected'
-      ? { text: 'ligado direto', color: 'var(--green)' }
+      ? { text: `ligado direto · ${lan.peers} na mesa`, color: 'var(--green)' }
       : lan.status === 'waiting'
         ? { text: 'esperando o outro lado', color: 'var(--accent)' }
         : lan.status === 'error'
@@ -381,10 +391,12 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
             </div>
             <div className="tiny muted" style={{ margin: '6px 0 12px' }}>
               Sem servidor: os aparelhos trocam um código de convite uma vez e depois falam direto.
-              Todos precisam estar no mesmo Wi-Fi. Fichas recebidas só substituem as suas com a sua confirmação.
+              Todos precisam estar no mesmo Wi-Fi. O narrador liga vários jogadores e repassa as mensagens.
+              Fichas recebidas só substituem as suas com a sua confirmação.
+              {lan.note && <> · {lan.note}</>}
             </div>
 
-            {(lan.status === 'off' || lan.status === 'error') && (
+            {(lan.status === 'off' || lan.status === 'error' || lan.status === 'closed') && (
               <div className="grid g2" style={{ gap: 10 }}>
                 <div>
                   <div className="small" style={{ marginBottom: 6 }}>Narrador: abre a mesa</div>
@@ -408,7 +420,10 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
               <div style={{ marginTop: 12 }}>
                 <div className="small">Mande este código de volta para o narrador:</div>
                 <textarea className="textarea" readOnly value={myAnswer} style={{ minHeight: 70 }} />
-                <button className="btn sm" onClick={() => void copy(myAnswer)}>Copiar resposta</button>
+                <div className="row">
+                  <button className="btn sm" onClick={() => void copy(myAnswer)}>Copiar resposta</button>
+                  <button className="btn sm ghost" onClick={cancelarConvite}>Cancelar</button>
+                </div>
               </div>
             )}
 
@@ -427,20 +442,38 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
                 />
                 <div className="row">
                   <button className="btn primary" disabled={!answerIn.trim()} onClick={conectarResposta}>Conectar</button>
-                  <button className="btn sm ghost" onClick={() => { mesh.close(); setOffer(''); setAnswerIn(''); }}>Cancelar</button>
+                  <button className="btn sm ghost" onClick={cancelarConvite}>Cancelar</button>
                 </div>
               </div>
             )}
 
             {lan.status === 'connected' && (
               <div className="row" style={{ marginTop: 12 }}>
+                <span className="chip">{lan.peers} dispositivo(s) na mesa</span>
                 <button
                   className="btn primary sm"
                   onClick={() => mesh.send({ type: 'snapshot', id: uid('snap'), author: author || 'Narrador', chars, at: Date.now() })}
                 >
                   Enviar fichas
                 </button>
-                <button className="btn sm ghost" onClick={() => mesh.close()}>Desligar</button>
+                {lan.role === 'host' && !offer && (
+                  <button className="btn sm" onClick={criarMesa}>
+                    + Novo convite
+                  </button>
+                )}
+                <button
+                  className="btn sm ghost"
+                  onClick={() => {
+                    mesh.close();
+                    setOffer('');
+                    setAnswerIn('');
+                    setJoinIn('');
+                    setMyAnswer('');
+                    setErro('');
+                  }}
+                >
+                  Desligar
+                </button>
               </div>
             )}
 

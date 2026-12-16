@@ -306,6 +306,7 @@ export default function App() {
           <Sheets
             chars={chars}
             setChars={setChars}
+            entries={entries}
             party={party}
             setParty={setParty}
             onStartCombat={(c) => {

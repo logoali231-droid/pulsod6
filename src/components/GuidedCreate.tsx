@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Character, ModuleKey } from '../types';
+import type { Character, CompendiumEntry, ModuleKey } from '../types';
 import * as rulesData from '../data/rules';
 import { ATTRS, SETTINGS, SKILLS, ATTR_NAMES } from '../data/rules';
 import { newCharacter } from '../data/compendium';
@@ -143,9 +143,16 @@ const nomeModulo = (m: ModuleKey) => NOME_MODULO[m] ?? m;
 interface Props {
   onCreate: (c: Character) => void;
   onCancel: () => void;
+  entries?: CompendiumEntry[];
 }
 
-export default function GuidedCreate({ onCreate, onCancel }: Props) {
+export default function GuidedCreate({ onCreate, onCancel, entries = [] }: Props) {
+  const catalogoVantagens = [
+    ...VANTAGENS_CONHECIDAS,
+    ...entries
+      .filter((e) => e.category === 'Vantagem')
+      .map((e) => ({ nome: e.name, efeito: e.text })),
+  ].filter((v, i, arr) => arr.findIndex((x) => x.nome.trim().toLowerCase() === v.nome.trim().toLowerCase()) === i);
   const [step, setStep] = useState(0);
   const [char, setChar] = useState<Character>(() =>
     newCharacter({ name: '', concept: '', vit: 9, wealth: RIQUEZA_PADRAO })
@@ -517,7 +524,7 @@ export default function GuidedCreate({ onCreate, onCancel }: Props) {
               Vantagens nomeadas nos livros (o catálogo dos §§16–17 não existe no corebook):
             </div>
             <div className="row" style={{ gap: 5, marginBottom: 8 }}>
-              {VANTAGENS_CONHECIDAS.map((v) => {
+              {catalogoVantagens.map((v) => {
                 const jaTem = temVantagem(char, v.nome);
                 return (
                   <button
@@ -533,7 +540,7 @@ export default function GuidedCreate({ onCreate, onCancel }: Props) {
               })}
             </div>
             <ul className="list-reset">
-              {VANTAGENS_CONHECIDAS.filter((v) => temVantagem(char, v.nome)).map((v) => (
+              {catalogoVantagens.filter((v) => temVantagem(char, v.nome)).map((v) => (
                 <li key={v.nome} className="tiny muted">
                   <strong>{v.nome}:</strong> {v.efeito}
                 </li>

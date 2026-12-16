@@ -323,6 +323,7 @@ export type EntryCategory =
   | 'Item'
   | 'Inimigo'
   | 'Truque'
+  | 'Vantagem'
   | 'Regra';
 
 export interface CompendiumEntry {
@@ -332,4 +333,6 @@ export interface CompendiumEntry {
   tags: string[];
   text: string;
   custom: boolean;
+  /** Campos estruturados do homebrew para reabrir o formulário; o texto salvo continua em `text`. */
+  fields?: Record<string, string | number | boolean | string[]>;
 }

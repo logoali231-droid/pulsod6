@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Character, Implante, PartyState } from '../types';
+import type { Character, CompendiumEntry, Implante, PartyState } from '../types';
 import { SKILLS, ATTRS, ATTR_NAMES, SETTINGS, cenarioDef } from '../data/rules';
 import { IMPLANTES, newCharacter } from '../data/compendium';
 import type { ImplanteDef } from '../data/compendium';
@@ -40,6 +40,7 @@ import {
 interface Props {
   chars: Character[];
   setChars: React.Dispatch<React.SetStateAction<Character[]>>;
+  entries: CompendiumEntry[];
   onStartCombat: (c: Character) => void;
   party: PartyState;
   setParty: React.Dispatch<React.SetStateAction<PartyState>>;
@@ -53,7 +54,7 @@ const PANEL_MODULES: ModuleKey[] = [
 
 const num = (v: string, min: number, max: number) => clamp(Math.floor(Number(v) || 0), min, max);
 
-export default function Sheets({ chars, setChars, onStartCombat, party, setParty }: Props) {
+export default function Sheets({ chars, setChars, entries, onStartCombat, party, setParty }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
@@ -92,6 +93,7 @@ export default function Sheets({ chars, setChars, onStartCombat, party, setParty
     return (
       <SheetEditor
         char={selected}
+        entries={entries}
         party={party}
         setParty={setParty}
         onBack={() => setSelectedId(null)}
@@ -121,6 +123,7 @@ export default function Sheets({ chars, setChars, onStartCombat, party, setParty
 
       {creating && (
         <GuidedCreate
+          entries={entries}
           onCreate={(c) => {
             setChars((prev) => [...prev, c]);
             setCreating(false);
@@ -194,6 +197,7 @@ function SheetEditor({
   onRemove,
   onDuplicate,
   onStartCombat,
+  entries,
   party,
   setParty,
 }: {
@@ -203,6 +207,7 @@ function SheetEditor({
   onRemove: () => void;
   onDuplicate: () => void;
   onStartCombat: () => void;
+  entries: CompendiumEntry[];
   party: PartyState;
   setParty: React.Dispatch<React.SetStateAction<PartyState>>;
 }) {
@@ -627,7 +632,7 @@ function SheetEditor({
             </button>
           </div>
 
-          <VantagensPanel char={char} onChange={onChange} />
+          <VantagensPanel char={char} onChange={onChange} entries={entries} />
         </div>
 
         <div>
@@ -939,10 +944,24 @@ function SheetEditor({
 
 /* ---------------- Vantagens / desvantagens ---------------- */
 
-function VantagensPanel({ char, onChange }: { char: Character; onChange: (p: Partial<Character>) => void }) {
+function VantagensPanel({
+  char,
+  onChange,
+  entries,
+}: {
+  char: Character;
+  onChange: (p: Partial<Character>) => void;
+  entries: CompendiumEntry[];
+}) {
   const [livre, setLivre] = useState('');
   const [novaDis, setNovaDis] = useState('');
   const kinds = char.disadvantageKinds ?? {};
+  const catalogo = [
+    ...VANTAGENS_CONHECIDAS,
+    ...entries
+      .filter((e) => e.category === 'Vantagem')
+      .map((e) => ({ nome: e.name, efeito: e.text })),
+  ].filter((v, i, arr) => arr.findIndex((x) => x.nome.trim().toLowerCase() === v.nome.trim().toLowerCase()) === i);
 
   function addVantagem(nome: string) {
     // Recursos soma +1 na Riqueza efetiva (riquezaEfetiva), sem mexer na base.
@@ -953,12 +972,12 @@ function VantagensPanel({ char, onChange }: { char: Character; onChange: (p: Par
     <div className="panel">
       <h3>Vantagens e desvantagens</h3>
       <div className="tiny muted" style={{ marginBottom: 6 }}>
-        Vantagens ({char.advantages.length} / {TRAITS_CAP} no teto) · catálogo nomeado nos livros (os §§16–17 não existem no corebook) + texto livre
+        Vantagens ({char.advantages.length} / {TRAITS_CAP} no teto) · catálogo dos livros + vantagens do compêndio + texto livre
       </div>
       <div className="row" style={{ gap: 5, marginBottom: 8, flexWrap: 'wrap' }}>
         {char.advantages.length === 0 && <span className="tiny muted">nenhuma</span>}
         {char.advantages.map((v, i) => (
-          <span key={`${v}-${i}`} className="tag" title={VANTAGENS_CONHECIDAS.find((k) => k.nome === v)?.efeito ?? 'efeito da mesa'}>
+          <span key={`${v}-${i}`} className="tag" title={catalogo.find((k) => k.nome === v)?.efeito ?? 'efeito da mesa'}>
             {v}
             <button
               className="btn sm ghost"
@@ -971,7 +990,7 @@ function VantagensPanel({ char, onChange }: { char: Character; onChange: (p: Par
         ))}
       </div>
       <div className="grid" style={{ gap: 6, marginBottom: 10 }}>
-        {VANTAGENS_CONHECIDAS.map((v) => (
+        {catalogo.map((v) => (
           <div key={v.nome} className="sub-row">
             <div>
               <div className="small">{v.nome}{temVantagem(char, v.nome) ? ' ✓' : ''}</div>

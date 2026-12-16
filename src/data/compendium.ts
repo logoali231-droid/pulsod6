@@ -20,6 +20,7 @@ import {
 } from './rules';
 import { uid, clamp } from '../lib/dice';
 import { emptyPainel } from '../lib/paineis';
+import { VANTAGENS_CONHECIDAS } from '../lib/rules';
 
 /** Id estável por slug do nome (merge de padrões novos preserva custom). */
 export function slugify(s: string): string {
@@ -35,7 +36,8 @@ const e = (
   name: string,
   category: CompendiumEntry['category'],
   tags: string[],
-  text: string
+  text: string,
+  fields?: CompendiumEntry['fields']
 ): CompendiumEntry => ({
   id: `${slugify(category)}-${slugify(name)}`,
   name,
@@ -43,6 +45,7 @@ const e = (
   tags,
   text,
   custom: false,
+  ...(fields ? { fields } : {}),
 });
 
 /** Implantes prontos do Módulo 2: a tabela manda no custo (DECISOES #10c). */
@@ -70,17 +73,33 @@ export const IMPLANTES: ImplanteDef[] = [
 
 export const DEFAULT_ENTRIES: CompendiumEntry[] = [
   // Magias do grimório (custos do grimório mandam; escala é guia — DECISOES #10a)
-  e('Detecção', 'Magia', ['1 sucesso', 'ação'], 'Sucessos 1. Sente a presença de magia, armadilhas ou criaturas ocultas em Perto.'),
-  e('Escudo Arcano', 'Magia', ['2 sucessos', 'ação'], '+2 de Defesa para si ou para um aliado até o próximo turno.'),
-  e('Luz / Ilusão Menor', 'Magia', ['2 sucessos', 'ação'], 'Cria uma imagem do tamanho de uma pessoa ou ilumina uma zona (Longe).'),
-  e('Bola de Fogo', 'Magia', ['3 sucessos', 'dano', 'área'], 'Dano 3 (base) + sucessos excedentes em todos numa zona (Corpo a Corpo). Magia de área não rola contra a Defesa; o alvo pode gastar a ação em Defesa Ativa (Acrobacia, Dif 2) e sofrer só metade do dano, arredondado para baixo.'),
-  e('Cura', 'Magia', ['3 sucessos', 'ritual'], 'Recupera 3 (base) + sucessos excedentes de Vitalidade. Fora de combate exige teste prolongado.'),
-  e('Invisibilidade', 'Magia', ['3 sucessos'], '+2 dados em Furtividade. Quebra se o alvo atacar.'),
-  e('Controle Mental', 'Magia', ['4 sucessos'], 'O alvo fica Enfeitiçado (atitude muda 2 passos) por 1 cena. Resiste com Vontade.'),
-  e('Teleporte', 'Magia', ['5 sucessos'], 'Move-se para outra zona em Perto sem gastar movimento.'),
-  e('Escala de magia (criar magias)', 'Regra', ['magia', 'módulo 1'], 'Guia para criar magias novas: 1 percebe o oculto/lê aura; 2 ilusão leve, telecinesia fraca, escudo; 3 dano direto, controle leve, invisibilidade; 4 teleporte curto, cura grave, maldição; 5+ ritual grande, clima, portais. Nas magias prontas, quem manda é o custo do grimório.'),
-  e('Falha crítica de magia', 'Regra', ['magia', 'módulo 1'], 'Zero sucessos nos dados e pelo menos dois 1s: o mago paga um preço — 1d3 de Vitalidade, Eco Distorcido (a magia funciona com efeito colateral: alvo errado, barulho, atenção) ou +1 Estresse (se Sanidade estiver ligada).'),
-  e('Conjuração', 'Regra', ['magia', 'módulo 1'], 'Pilha = Mente + Mística, sem mana: o custo é o risco e o tempo. Em combate gasta 1 ação; fora dele, magias utilitárias, curas complexas e invocações são teste prolongado. Evolução: Mística 2 XP, ritual novo 3 XP, Foco Arcano 3 XP (ignora o −2 de Grave ao conjurar).'),
+  e('Detecção', 'Magia', ['1 sucesso', 'ação', 'percepção'],
+    'Pilha Mente + Mística · Sucessos 1: perceber o oculto / ler aura / truque menor · Ação em combate · Alcance Perto · Duração imediato · Sente a presença de magia, armadilhas ou criaturas ocultas em Perto.',
+    { sucessos: 1, acaoMagia: 'Ação em combate', magiaTipo: 'Percepção', magiaDano: 0, magiaCura: 0, magiaZona: 'Perto', magiaDuracao: 'Imediato', magiaResistencia: 'Nenhuma', areaMagia: false, efeitoMagia: 'Sente a presença de magia, armadilhas ou criaturas ocultas em Perto.' }),
+  e('Escudo Arcano', 'Magia', ['2 sucessos', 'ação', 'escudo'],
+    'Pilha Mente + Mística · Sucessos 2: ilusão leve / telecinesia fraca / escudo · Ação em combate · Alcance Perto · Duração 1 turno · +2 Defesa para si ou para um aliado até o próximo turno.',
+    { sucessos: 2, acaoMagia: 'Ação em combate', magiaTipo: 'Escudo', magiaDano: 0, magiaCura: 0, magiaZona: 'Perto', magiaDuracao: '1 turno', magiaResistencia: 'Nenhuma', areaMagia: false, efeitoMagia: '+2 Defesa para si ou para um aliado até o próximo turno.' }),
+  e('Luz / Ilusão Menor', 'Magia', ['2 sucessos', 'ação', 'ilusão'],
+    'Pilha Mente + Mística · Sucessos 2: ilusão leve / telecinesia fraca / escudo · Ação em combate · Alcance Longe · Duração 1 cena · Cria uma imagem do tamanho de uma pessoa ou ilumina uma zona (Longe).',
+    { sucessos: 2, acaoMagia: 'Ação em combate', magiaTipo: 'Ilusão', magiaDano: 0, magiaCura: 0, magiaZona: 'Longe', magiaDuracao: '1 cena', magiaResistencia: 'Nenhuma', areaMagia: false, efeitoMagia: 'Cria uma imagem do tamanho de uma pessoa ou ilumina uma zona (Longe).' }),
+  e('Bola de Fogo', 'Magia', ['3 sucessos', 'dano 3', 'área'],
+    'Pilha Mente + Mística · Sucessos 3: dano direto / controle leve / invisibilidade · Ação em combate · Alcance Zona (Corpo a Corpo) · Dano 3 + sucessos excedentes em todos na zona · Área: não rola contra Defesa; alvo gasta a ação em Acrobacia (Dif 2) para sofrer metade do dano, arredondado para baixo.',
+    { sucessos: 3, acaoMagia: 'Ação em combate', magiaTipo: 'Dano', magiaDano: 3, magiaCura: 0, magiaZona: 'Zona', magiaDuracao: 'Imediato', magiaResistencia: 'Acrobacia (Dif 2)', areaMagia: true, efeitoMagia: 'Dano 3 (base) + sucessos excedentes em todos numa zona (Corpo a Corpo).' }),
+  e('Cura', 'Magia', ['3 sucessos', 'cura 3', 'ritual'],
+    'Pilha Mente + Mística · Sucessos 3: dano direto / controle leve / invisibilidade · Ação em combate ou ritual (fora de combate exige teste prolongado) · Cura 3 + sucessos excedentes de Vitalidade.',
+    { sucessos: 3, acaoMagia: 'Ação / Ritual', magiaTipo: 'Cura', magiaDano: 0, magiaCura: 3, magiaZona: 'Pessoal', magiaDuracao: 'Imediato', magiaResistencia: 'Nenhuma', areaMagia: false, efeitoMagia: 'Recupera 3 (base) + sucessos excedentes de Vitalidade. Fora de combate exige teste prolongado.' }),
+  e('Invisibilidade', 'Magia', ['3 sucessos', 'ação', 'invisibilidade'],
+    'Pilha Mente + Mística · Sucessos 3: dano direto / controle leve / invisibilidade · Ação em combate · Alcance Pessoal · Duração 1 cena · +2 dados em Furtividade. Quebra se o alvo atacar.',
+    { sucessos: 3, acaoMagia: 'Ação em combate', magiaTipo: 'Invisibilidade', magiaDano: 0, magiaCura: 0, magiaZona: 'Pessoal', magiaDuracao: '1 cena', magiaResistencia: 'Nenhuma', areaMagia: false, efeitoMagia: '+2 dados em Furtividade. Quebra se o alvo atacar.' }),
+  e('Controle Mental', 'Magia', ['4 sucessos', 'ação', 'controle'],
+    'Pilha Mente + Mística · Sucessos 4: teleporte curto / cura grave / maldição · Ação em combate · Alcance Perto · Duração 1 cena · Resistência Vontade · O alvo fica Enfeitiçado (atitude muda 2 passos) por 1 cena.',
+    { sucessos: 4, acaoMagia: 'Ação em combate', magiaTipo: 'Controle', magiaDano: 0, magiaCura: 0, magiaZona: 'Perto', magiaDuracao: '1 cena', magiaResistencia: 'Vontade', areaMagia: false, efeitoMagia: 'O alvo fica Enfeitiçado (atitude muda 2 passos) por 1 cena. Resiste com Vontade.' }),
+  e('Teleporte', 'Magia', ['5 sucessos', 'ação', 'teleporte'],
+    'Pilha Mente + Mística · Sucessos 5+: ritual grande / clima / portais · Ação em combate · Alcance Perto · Move-se para outra zona em Perto sem gastar movimento.',
+    { sucessos: 5, acaoMagia: 'Ação em combate', magiaTipo: 'Teleporte', magiaDano: 0, magiaCura: 0, magiaZona: 'Perto', magiaDuracao: 'Imediato', magiaResistencia: 'Nenhuma', areaMagia: false, efeitoMagia: 'Move-se para outra zona em Perto sem gastar movimento.' }),
+  e('Escala de magia (criar magias)', 'Regra', ['magia', 'módulo 1'], 'Pilha Mente + Mística. Sucessos 1: perceber o oculto / ler aura / truque menor; 2: ilusão leve / telecinesia fraca / escudo; 3: dano direto / controle leve / invisibilidade; 4: teleporte curto / cura grave / maldição; 5+: ritual grande / clima / portais. Nas magias prontas, quem manda é o custo do grimório.'),
+  e('Falha crítica de magia', 'Regra', ['magia', 'módulo 1'], 'Zero sucessos nos dados e pelo menos dois 1s: Fadiga Mística — perde 1d3 de Vitalidade ou ganha +1 Estresse.'),
+  e('Conjuração', 'Regra', ['magia', 'módulo 1'], 'Pilha = Mente + Mística, sem mana: o custo é o risco e o tempo. Em combate gasta 1 ação; fora dele, magias utilitárias, curas complexas e invocações são teste prolongado. Magias de área não rolam contra a Defesa; o alvo gasta a ação em Acrobacia (Dif 2) para sofrer metade do dano. Evolução: Mística 2 XP, ritual novo 3 XP, Foco Arcano 3 XP (ignora o −2 de Grave ao conjurar).'),
 
   // Implantes (da tabela do Módulo 2)
   ...IMPLANTES.map((i) =>
@@ -90,13 +109,22 @@ export const DEFAULT_ENTRIES: CompendiumEntry[] = [
   e('Hackeamento', 'Regra', ['cibernética', 'módulo 2'], 'Tecnologia (Mente). Invadir drone/rede simples: teste oposto de Tecnologia — vencendo, o drone ataca os inimigos por 1 turno ou você acessa a rede. Porta blindada/sistema complexo: teste prolongado (Dificuldade Total 5, limite de 3 rolagens). Apagar rastros: Tecnologia contra a Riqueza da corporação. Falha emite alerta e a segurança envia reforços (combate ou perseguição).'),
 
   // Armas e armaduras (§19: dano/redução e zonas ideais do §18.3)
-  e('Soco / desarmado', 'Arma', ['dano 1'], 'Dano base 1. Zona ideal: Corpo a Corpo.'),
-  e('Faca / arma leve', 'Arma', ['dano 2'], 'Dano base 2. Zona ideal: Corpo a Corpo.'),
-  e('Espada', 'Arma', ['dano 3'], 'Dano base 3. Zona ideal: Corpo a Corpo.'),
-  e('Pistola', 'Arma', ['dano 3'], 'Dano base 3. Zona ideal: Perto.'),
-  e('Machado', 'Arma', ['dano 4'], 'Dano base 4. Zona ideal: Corpo a Corpo.'),
-  e('Rifle', 'Arma', ['dano 4'], 'Dano base 4. Zona ideal: Longe.'),
-  e('Arma pesada / explosivo', 'Arma', ['dano 5'], 'Dano base 5.'),
+  e('Soco / desarmado', 'Arma', ['dano 1', 'corpo a corpo'], 'Dano base 1 · Zona ideal: Corpo a Corpo · Espaços: 0 (desarmado). −1 dado por zona além da ideal.',
+    { danoBase: 1, zonaIdeal: 'Corpo a Corpo', espacosArma: 1, acessoArma: 1, qualidade: 'nenhuma', tatico: false, truqueItem: '', armaDesc: 'Desarmado; ocupa 0 espaços.' }),
+  e('Faca / arma leve', 'Arma', ['dano 2', 'corpo a corpo'], 'Dano base 2 · Zona ideal: Corpo a Corpo · Espaços: 1 (pequena). −1 dado por zona além da ideal.',
+    { danoBase: 2, zonaIdeal: 'Corpo a Corpo', espacosArma: 1, acessoArma: 1, qualidade: 'nenhuma', tatico: false, truqueItem: '', armaDesc: '' }),
+  e('Espada', 'Arma', ['dano 3', 'corpo a corpo'], 'Dano base 3 · Zona ideal: Corpo a Corpo · Espaços: 2 (média). −1 dado por zona além da ideal.',
+    { danoBase: 3, zonaIdeal: 'Corpo a Corpo', espacosArma: 2, acessoArma: 2, qualidade: 'nenhuma', tatico: false, truqueItem: '', armaDesc: '' }),
+  e('Pistola', 'Arma', ['dano 3', 'perto'], 'Dano base 3 · Zona ideal: Perto · Espaços: 1 (pequena). −1 dado por zona além da ideal.',
+    { danoBase: 3, zonaIdeal: 'Perto', espacosArma: 1, acessoArma: 2, qualidade: 'nenhuma', tatico: false, truqueItem: '', armaDesc: '' }),
+  e('Machado', 'Arma', ['dano 4', 'corpo a corpo'], 'Dano base 4 · Zona ideal: Corpo a Corpo · Espaços: 2 (média). −1 dado por zona além da ideal.',
+    { danoBase: 4, zonaIdeal: 'Corpo a Corpo', espacosArma: 2, acessoArma: 2, qualidade: 'nenhuma', tatico: false, truqueItem: '', armaDesc: '' }),
+  e('Rifle', 'Arma', ['dano 4', 'longe'], 'Dano base 4 · Zona ideal: Longe · Espaços: 2 (média). −1 dado por zona além da ideal.',
+    { danoBase: 4, zonaIdeal: 'Longe', espacosArma: 2, acessoArma: 3, qualidade: 'nenhuma', tatico: false, truqueItem: '', armaDesc: '' }),
+  e('Arma pesada / explosivo', 'Arma', ['dano 5', 'longe'], 'Dano base 5 · Zona ideal: Longe · Espaços: 3 (pesada). −1 dado por zona além da ideal.',
+    { danoBase: 5, zonaIdeal: 'Longe', espacosArma: 3, acessoArma: 3, qualidade: 'nenhuma', tatico: false, truqueItem: '', armaDesc: '' }),
+  e('Armas: dano, zona, espaços, acesso e qualidade', 'Regra', ['arma', 'equipamento'], 'Dano base: 1 Soco · 2 Faca/leve · 3 Espada/pistola · 4 Rifle/machado · 5 Pesada/explosivo. Zona ideal: Corpo a Corpo / Perto / Longe; −1 dado por zona além da ideal. Espaços: pequena 1 · média 2 · pesada 3. Acesso pela Riqueza: ≤ Riqueza−2 automático; = Riqueza−1 ou Riqueza 1× grátis; = Riqueza+1 teste Presença+Saber Dif 2; ≥ Riqueza+2 fora do alcance. Qualidade: +1 dano ou −1 espaço. Item tático/artefato concede um truque.'),
+  e('Itens: tipo, espaços, acesso, redução e consumível', 'Regra', ['item', 'equipamento'], 'Item tem tipo, espaços (1–3), acesso pela Riqueza, redução (armadura/escudo) e pode ser consumível: ocupa 1 espaço e acaba no uso. Ex.: poção de cura recupera 3 de Vitalidade; granada causa Dano 4 em todos na mesma zona.'),
   e('Sem armadura', 'Armadura', ['redução 0'], 'Nenhuma redução de dano.'),
   e('Couro / colete', 'Armadura', ['redução 1'], 'Redução 1.'),
   e('Malha / kevlar', 'Armadura', ['redução 2'], 'Redução 2.'),
@@ -125,6 +153,14 @@ export const DEFAULT_ENTRIES: CompendiumEntry[] = [
 
   // Truques
   ...TRICKS.map((t) => e(t.split(':')[0], 'Truque', ['inimigo'], t)),
+
+  // Vantagens nomeadas nos livros (catálogo padrão; homebrew de Vantagem fica junto)
+  ...VANTAGENS_CONHECIDAS.map((v) =>
+    e(v.nome, 'Vantagem', ['livro'], `Efeito: ${v.efeito} · Custo: 1 ponto na criação · 3 XP na evolução`, {
+      vantagemEfeito: v.efeito,
+      vantagemCusto: '1 ponto na criação · 3 XP na evolução',
+    })
+  ),
 
   // Regras do núcleo
   e('Dificuldades', 'Regra', ['teste', 'alvo'], 'Rotina 1 · Média 2 · Difícil 3 · Muito Difícil 4 · Heroico 5 · Sobre-humano 6+. O narrador diz a dificuldade antes da rolagem. Nunca role sem risco.'),

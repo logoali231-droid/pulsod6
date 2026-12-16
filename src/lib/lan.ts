@@ -70,7 +70,9 @@ function encode(desc: RTCSessionDescription, peerId?: string): string {
 }
 
 function decode(code: string): CodePayload {
-  const json = decodeURIComponent(escape(atob(code.trim())));
+  // Aceita código com quebras de linha/espaços vindos de mensageiros.
+  const clean = code.replace(/\s+/g, '');
+  const json = decodeURIComponent(escape(atob(clean)));
   const parsed = JSON.parse(json) as Partial<CodePayload>;
   if (!parsed.type || !parsed.sdp) throw new Error('código inválido');
   return {
@@ -88,6 +90,24 @@ function parseWire(data: unknown): WireMessage | null {
   } catch {
     return null;
   }
+}
+
+function isLanMessage(msg: WireMessage): msg is LanMessage {
+  if (msg.type === 'chat') {
+    return typeof msg.id === 'string' && typeof msg.author === 'string' && typeof msg.text === 'string';
+  }
+  if (msg.type === 'roll') {
+    return (
+      typeof msg.id === 'string' &&
+      typeof msg.author === 'string' &&
+      typeof msg.label === 'string' &&
+      typeof msg.detail === 'string'
+    );
+  }
+  if (msg.type === 'snapshot') {
+    return typeof msg.id === 'string' && typeof msg.author === 'string' && Array.isArray(msg.chars);
+  }
+  return false;
 }
 
 function closePc(pc: RTCPeerConnection | null, dc: RTCDataChannel | null) {
@@ -260,9 +280,9 @@ class Mesh {
     peer.dc!.onmessage = (ev: MessageEvent) => {
       if (this.hostPeers.get(peer.id) !== peer) return;
       const msg = parseWire(ev.data);
-      if (!msg || msg.type === 'peers') return;
+      if (!msg || !isLanMessage(msg)) return;
       // Entrega local (o narrador vê) e repassa aos outros convidados, sem eco.
-      this.deliver(msg as LanMessage);
+      this.deliver(msg);
       const raw = JSON.stringify(msg);
       for (const other of this.hostPeers.values()) {
         if (other === peer) continue;
@@ -311,8 +331,9 @@ class Mesh {
 
     try {
       const offer = await pc.createOffer();
+      const iceDone = waitIce(pc);
       await pc.setLocalDescription(offer);
-      await waitIce(pc);
+      await iceDone;
       if (this.pendingOffer !== peer) throw new Error('convite cancelado');
       return encode(pc.localDescription as RTCSessionDescription);
     } catch (err) {
@@ -354,7 +375,7 @@ class Mesh {
       };
       dc.onclose = () => {
         if (this.guest !== conn) return;
-        this.guest = null;
+        this.closeGuest();
         this.role = null;
         this.set({ role: null, status: 'closed', peers: 0, pending: false, note: 'conexão encerrada' });
       };
@@ -367,7 +388,7 @@ class Mesh {
           if (count > 0) this.set({ peers: count });
           return;
         }
-        this.deliver(msg as LanMessage);
+        if (isLanMessage(msg)) this.deliver(msg);
       };
     };
 
@@ -389,8 +410,9 @@ class Mesh {
     try {
       await pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
       const answer = await pc.createAnswer();
+      const iceDone = waitIce(pc);
       await pc.setLocalDescription(answer);
-      await waitIce(pc);
+      await iceDone;
       if (this.guest !== conn) throw new Error('entrada cancelada');
       return encode(pc.localDescription as RTCSessionDescription, this.clientId);
     } catch (err) {
@@ -463,8 +485,6 @@ class Mesh {
       if (this.pendingOffer) {
         this.cancelPendingOffer();
         this.syncHost();
-      } else {
-        this.close();
       }
       return;
     }

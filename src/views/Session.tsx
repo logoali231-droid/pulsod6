@@ -83,10 +83,15 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
         return;
       }
       if (msg.type === 'roll') {
-        push({ id: msg.id, author: msg.author, text: `🎲 ${msg.label}: ${msg.detail}`, at: msg.at });
+        const m: Message = { id: msg.id, author: msg.author, text: `🎲 ${msg.label}: ${msg.detail}`, at: msg.at };
+        push(m);
+        // Outras abas do mesmo navegador também veem o que chegou pela rede.
+        channel.current?.postMessage(m);
         return;
       }
-      push(msg as Message);
+      const m: Message = { id: msg.id, author: msg.author, text: msg.text, at: msg.at };
+      push(m);
+      channel.current?.postMessage(m);
     });
     return () => {
       offState();
@@ -95,6 +100,11 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
     // push é estável o bastante para este efeito (usa setMessages funcional).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Depois de conectar (ou fechar), o código de resposta já cumpriu a função.
+  useEffect(() => {
+    if (lan.status === 'connected' || lan.status === 'closed') setMyAnswer('');
+  }, [lan.status]);
 
   const grupo = chars.filter((c) => c.inParty);
 
@@ -159,6 +169,20 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
     }
   }
 
+  async function compartilhar(text: string, title: string) {
+    const nav = navigator as Navigator & { share?: (data: { title?: string; text?: string }) => Promise<void> };
+    if (typeof nav.share !== 'function') {
+      await copy(text);
+      return;
+    }
+    try {
+      await nav.share({ title, text });
+      setErro('código compartilhado');
+    } catch {
+      /* o usuário fechou o compartilhamento */
+    }
+  }
+
   async function criarMesa() {
     setErro('');
     setAnswerIn('');
@@ -180,6 +204,7 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
 
   async function entrarNaMesa() {
     setErro('');
+    setMyAnswer('');
     try {
       setMyAnswer(await mesh.joinRoom(joinIn));
     } catch {
@@ -191,10 +216,22 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
     setErro('');
     try {
       await mesh.acceptAnswer(answerIn);
+      setOffer('');
+      setAnswerIn('');
     } catch {
-      setErro('resposta inválida. Peça o código de volta e cole inteiro.');
+      if (!mesh.state.pending) {
+        setOffer('');
+        setAnswerIn('');
+        setErro('não conectou. Crie outro convite e peça uma resposta nova.');
+      } else {
+        setErro('resposta inválida. Confira o código e cole inteiro.');
+      }
     }
   }
+
+  const podeCompartilhar =
+    typeof navigator !== 'undefined' &&
+    typeof (navigator as Navigator & { share?: unknown }).share === 'function';
 
   const lanChip =
     lan.status === 'connected'
@@ -390,8 +427,8 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
               </span>
             </div>
             <div className="tiny muted" style={{ margin: '6px 0 12px' }}>
-              Sem servidor: os aparelhos trocam um código de convite uma vez e depois falam direto.
-              Todos precisam estar no mesmo Wi-Fi. O narrador liga vários jogadores e repassa as mensagens.
+              Sem servidor: os aparelhos no mesmo Wi-Fi trocam um código de convite uma vez e depois falam direto por WebRTC, sem internet.
+              Evite Wi-Fi de hotel/escola (que isola aparelhos) e desligue VPN. O narrador liga vários jogadores e repassa as mensagens.
               Fichas recebidas só substituem as suas com a sua confirmação.
               {lan.note && <> · {lan.note}</>}
             </div>
@@ -416,12 +453,17 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
               </div>
             )}
 
-            {myAnswer && (
+            {myAnswer && lan.status !== 'connected' && (
               <div style={{ marginTop: 12 }}>
                 <div className="small">Mande este código de volta para o narrador:</div>
                 <textarea className="textarea" readOnly value={myAnswer} style={{ minHeight: 70 }} />
                 <div className="row">
                   <button className="btn sm" onClick={() => void copy(myAnswer)}>Copiar resposta</button>
+                  {podeCompartilhar && (
+                    <button className="btn sm" onClick={() => void compartilhar(myAnswer, 'Resposta Pulso d6')}>
+                      Compartilhar
+                    </button>
+                  )}
                   <button className="btn sm ghost" onClick={cancelarConvite}>Cancelar</button>
                 </div>
               </div>
@@ -431,7 +473,14 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
               <div style={{ marginTop: 12 }}>
                 <div className="small">1. Envie este convite para o jogador:</div>
                 <textarea className="textarea" readOnly value={offer} style={{ minHeight: 70 }} />
-                <button className="btn sm" onClick={() => void copy(offer)}>Copiar convite</button>
+                <div className="row">
+                  <button className="btn sm" onClick={() => void copy(offer)}>Copiar convite</button>
+                  {podeCompartilhar && (
+                    <button className="btn sm" onClick={() => void compartilhar(offer, 'Convite Pulso d6')}>
+                      Compartilhar
+                    </button>
+                  )}
+                </div>
                 <div className="small" style={{ marginTop: 10 }}>2. Cole a resposta que ele devolver:</div>
                 <textarea
                   className="textarea"

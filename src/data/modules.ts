@@ -168,6 +168,7 @@ export const MODULES: ModuleDef[] = [
       'Gasto Arriscado: só com Estoque 1, ao precisar de munição pesada/curativo, role 1d6 — 1–2 o Estoque zera e algo quebra; 3+ o item dura.',
       'Clima 1×/dia ou Período: Vigor contra Amena 1, Adversa 2, Extrema 3, Letal 4. Falha = +1 Fadiga; já em Fadiga 3, perde 1 de Vitalidade por falha. Construir abrigo e gastar 1 Estoque torna o teste do dia sucesso automático.',
       'Descanso Seguro para remover 1 Fadiga exige gastar 1 Estoque e estar em local protegido do clima; sem Estoque, o descanso não remove Fadiga (pode até adicionar).',
+      'Exploração: Caçar/Coletar é teste prolongado de Sobrevivência (Dif 2, até 2 rolagens, 2+ sucessos somados) e recupera 1 de Estoque; Mapear/Rastrear (Dif 2) evita se perder ou ser emboscado e dá +1 dado em Iniciativa se houver combate.',
       'Doença/veneno: falha crítica em combate ou mordida pede Vigor (Dif 3); falhar contrai doença — perde 1d3 de Vitalidade a cada descanso longo até Medicina (Dif 3) ou gastar 1 Estoque.',
       'Munição: zero sucessos e pelo menos um 1 num ataque à distância = sem munição; recarregar custa 1 Estoque. Arma improvisada causa dano 1–2 e quebra na falha crítica.',
       'Sobrevivência ativa: Caçar/Coletar é teste prolongado de Sobrevivência (Dif 2, 2 rolagens) e recupera 1 Estoque; Mapear/Rastrear (Sobrevivência Dif 2) evita se perder/emboscada e dá +1 dado de Iniciativa se houver combate.',

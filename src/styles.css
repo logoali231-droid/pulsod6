@@ -551,6 +551,12 @@ table.table td { padding: 9px 9px; border-bottom: 1px solid rgba(54, 43, 77, 0.5
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
   background: #150f24; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
 }
+.exploracao {
+  margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px;
+  background: rgba(21, 15, 36, 0.55);
+}
+.exploracao .sub-row { flex-wrap: wrap; }
+.exploracao .sub-row .btn { margin-left: auto; }
 .clock-pips { display: flex; gap: 4px; }
 .clock-pips button {
   width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--line); background: #150f24; padding: 0;

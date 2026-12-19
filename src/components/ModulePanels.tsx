@@ -926,6 +926,45 @@ function SobrevivenciaPanel({
   const [protegido, setProtegido] = useState(false);
   const [nota, setNota] = useState('');
   const [roll, setRoll] = useState<{ r: PoolResult; dif: number; tipo: string } | null>(null);
+  const [hunt, setHunt] = useState<{
+    rolagens: PoolResult[];
+    total: number;
+    fim: 'sucesso' | 'falha' | null;
+  } | null>(null);
+  const [rastro, setRastro] = useState<PoolResult | null>(null);
+  const poolSobrev = skillPool(char, 'sobrevivencia') + somaPenalidades(char, { attr: 'mente' });
+
+  function cacar() {
+    if (party.estoque >= 4) {
+      setNota('Estoque cheio (4/4): gaste ou use antes de caçar.');
+      return;
+    }
+    const r = rollPool(poolSobrev);
+    const anteriores = hunt && hunt.fim === null ? hunt.rolagens : [];
+    const rolagens = [...anteriores, r];
+    const total = rolagens.reduce((s, x) => s + x.successes, 0);
+    const atingiu = total >= 2;
+    const acabou = atingiu || rolagens.length >= 2;
+    setHunt({ rolagens, total, fim: atingiu ? 'sucesso' : acabou ? 'falha' : null });
+    if (atingiu) {
+      patchParty({ estoque: clamp(party.estoque + 1, 0, 4) });
+      setNota(`Caçada bem-sucedida (${total} sucesso(s) em ${rolagens.length} rolagem(ns)): +1 Estoque do grupo.`);
+    } else if (acabou) {
+      setNota(`Caçada falhou (${total}/2 sucessos em 2 rolagens): sem Estoque desta vez.`);
+    } else {
+      setNota(`Primeira rolagem: ${total}/2 sucessos. Faça a 2ª rolagem para fechar o teste prolongado.`);
+    }
+  }
+
+  function rastrear() {
+    const r = rollPool(poolSobrev);
+    setRastro(r);
+    setNota(
+      r.successes >= 2
+        ? 'Mapear/Rastrear: sucesso — o grupo não se perde nem é emboscado (+1 dado em Iniciativa se houver combate).'
+        : 'Mapear/Rastrear: falhou — risco de o grupo se perder ou ser emboscado.'
+    );
+  }
 
   function gastoArriscado() {
     const d6 = 1 + Math.floor(Math.random() * 6);
@@ -963,20 +1002,78 @@ function SobrevivenciaPanel({
       </div>
       <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         <button className="btn sm" onClick={() => patchParty({ estoque: clamp(party.estoque + 1, 0, 4) })}>Abastecer +1 (rio, caça, saque)</button>
-        <button
-          className="btn sm"
-          onClick={() => {
-            const r = rollPool(skillPool(char, 'sobrevivencia') + somaPenalidades(char, { attr: 'mente' }));
-            setRoll({ r, dif: 2, tipo: 'caçar/coletar (prolongado Dif 2, 2 rolagens)' });
-            if (r.successes >= 2) patchParty({ estoque: clamp(party.estoque + 1, 0, 4) });
-          }}
-        >
-          Caçar/coletar (teste)
-        </button>
         <button className="btn sm" disabled={party.estoque <= 0} onClick={() => patchParty({ estoque: party.estoque - 1 })}>Consumir 1 (dia)</button>
         <button className="btn sm" disabled={party.estoque !== 1} onClick={gastoArriscado}>
           Gasto Arriscado (só com Estoque 1)
         </button>
+      </div>
+
+      <div className="exploracao">
+        <div className="small" style={{ fontWeight: 600 }}>Sobrevivência ativa (exploração)</div>
+        <div className="tiny muted">
+          O grupo declara o que procura · {char.name} rola Sobrevivência (Mente) com {poolSobrev}d6
+        </div>
+
+        <div className="sub-row" style={{ marginTop: 8 }}>
+          <div className="grow">
+            <div className="small">🎯 Caçar / Coletar</div>
+            <div className="tiny muted">
+              Teste prolongado · Dif 2 · até 2 rolagens · some os sucessos · 2+ recupera 1 de Estoque
+            </div>
+          </div>
+          <button className="btn sm" disabled={party.estoque >= 4} onClick={cacar}>
+            {party.estoque >= 4
+              ? 'Estoque cheio (4/4)'
+              : hunt && hunt.fim === null
+                ? `Rolar 2ª rolagem (${hunt.total}/2)`
+                : hunt?.fim === 'falha'
+                  ? 'Tentar nova caçada'
+                  : 'Caçar/coletar (1ª rolagem)'}
+          </button>
+        </div>
+        {hunt && (
+          <div className="hint-box" style={{ marginTop: 8 }}>
+            {hunt.rolagens.map((r, i) => (
+              <div key={i}>
+                🎲 Rolagem {i + 1}/2: {r.faces.join(' · ')} — {r.successes} sucesso(s)
+                {r.critFail ? ' · falha crítica' : ''}
+                {r.minimo ? ' (Regra do Mínimo: só o 6 conta)' : ''}
+              </div>
+            ))}
+            <div
+              style={{
+                marginTop: 4,
+                color: hunt.fim === 'sucesso' ? 'var(--green)' : hunt.fim === 'falha' ? 'var(--red)' : undefined,
+              }}
+            >
+              {hunt.fim === 'sucesso'
+                ? `Total ${hunt.total}/2 — sucesso: +1 Estoque (agora ${party.estoque}/4).`
+                : hunt.fim === 'falha'
+                  ? `Total ${hunt.total}/2 nas 2 rolagens — sem Estoque desta vez.`
+                  : `Total ${hunt.total}/2 — falta a 2ª rolagem (máx. 2 rolagens).`}
+            </div>
+          </div>
+        )}
+
+        <div className="sub-row" style={{ marginTop: 8 }}>
+          <div className="grow">
+            <div className="small">🧭 Mapear / Rastrear</div>
+            <div className="tiny muted">
+              Sobrevivência · Dif 2 · sucesso evita se perder ou ser emboscado · +1 dado em Iniciativa se houver combate
+            </div>
+          </div>
+          <button className="btn sm" onClick={rastrear}>Mapear/rastrear (Dif 2)</button>
+        </div>
+        {rastro && (
+          <>
+            <RollOut r={rastro} dif={2} />
+            <div className="tiny muted" style={{ marginTop: 4 }}>
+              {rastro.successes >= 2
+                ? 'Sucesso: grupo orientado. Anote +1 dado em Iniciativa se houver combate.'
+                : 'Falhou: risco de o grupo se perder ou ser emboscado.'}
+            </div>
+          </>
+        )}
       </div>
 
       <div className="tiny muted" style={{ margin: '12px 0 6px' }}>

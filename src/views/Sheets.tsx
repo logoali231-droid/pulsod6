@@ -243,10 +243,13 @@ function SheetEditor({
   const sobrevivenciaOn = party.modules?.sobrevivencia === true || isModuleOn(char, 'sobrevivencia');
   const lacosOn = party.modules?.lacos === true || isModuleOn(char, 'lacos');
   const sanidadeOn = party.modules?.sanidade === true || isModuleOn(char, 'sanidade');
+  const poderesOn = party.modules?.poderes === true || isModuleOn(char, 'poderes');
+  const attrMax = poderesOn ? 20 : 5;
+  const skillMax = poderesOn ? 20 : 5;
   const modulosAtivos = activeModulesFor(char, party.modules);
 
   function setAttr(key: keyof Character['attrs'], value: number) {
-    const novo = clamp(value, 1, 5);
+    const novo = clamp(value, 1, attrMax);
     const attrs = { ...char.attrs, [key]: novo };
     const patch: Partial<Character> = { attrs };
     if (key === 'corpo' && char.vitMaxOverride == null) {
@@ -642,14 +645,17 @@ function SheetEditor({
               })}
             </div>
             <div className="tiny muted" style={{ marginTop: 10 }}>
-              Custo cumulativo de criação: 2→3 = 1pt · 2→4 = 3pts · 2→5 = 6pts · teto humano 5
+              Custo cumulativo de criação: 2→3 = 1pt · 2→4 = 3pts · 2→5 = 6pts ·{' '}
+              {poderesOn ? 'Poderes Sobre-humanos ligado: sem teto (vai até 20)' : 'teto humano 5'}
             </div>
           </div>
 
           <div className="panel">
             <div className="row between">
               <h3 style={{ marginBottom: 0 }}>Perícias</h3>
-              <span className="tiny muted">{skillSpent} pts de criação (10 no início, máx. 3 na criação)</span>
+              <span className="tiny muted">
+                {skillSpent} pts de criação (10 no início, máx. 3 na criação){poderesOn ? ' · sem teto de perícia' : ''}
+              </span>
             </div>
             <div className="grid g2" style={{ marginTop: 12, gap: '4px 18px' }}>
               {SKILLS.map((s) => {
@@ -663,9 +669,9 @@ function SheetEditor({
                     <div className="row" style={{ gap: 6 }}>
                       <span className="tiny muted">{skillPool(char, s.key)}d</span>
                       <div className="stepper">
-                        <button onClick={() => onChange({ skills: { ...char.skills, [s.key]: clamp(lvl - 1, 0, 5) } })}>−</button>
+                        <button onClick={() => onChange({ skills: { ...char.skills, [s.key]: clamp(lvl - 1, 0, skillMax) } })}>−</button>
                         <span className="val">{lvl}</span>
-                        <button onClick={() => onChange({ skills: { ...char.skills, [s.key]: clamp(lvl + 1, 0, 5) } })}>+</button>
+                        <button onClick={() => onChange({ skills: { ...char.skills, [s.key]: clamp(lvl + 1, 0, skillMax) } })}>+</button>
                       </div>
                     </div>
                   </div>
@@ -1852,19 +1858,30 @@ function ProgressoPanel({
         <div className="tiny muted" style={{ margin: '4px 0 12px' }}>
           Tabela do livro: Perícia +1 2 XP (máx. 5) · Vantagem 3 XP (máx. {TRAITS_CAP}) · remover desvantagem 3 XP (trauma 5 XP) ·
           Atributo 2→3 6 XP · 3→4 8 XP · 4→5 12 XP (teto 5). Comprar desconta o XP e já aplica a mudança.
+          {poderesOn && (
+            <span style={{ color: 'var(--accent)' }}>
+              {' '}Poderes Sobre-humanos ligado: atributos e perícias sem teto (atributo acima de 5: 16, 20, 24… XP).
+            </span>
+          )}
         </div>
 
         <div className="xp-row">
           <div className="grow">
             <strong>Perícia +1</strong>
-            <div className="tiny muted">2 XP · nível atual {nivelPericia} de 5</div>
+            <div className="tiny muted">
+              2 XP · nível atual {nivelPericia} {poderesOn ? '(sem teto)' : 'de 5'}
+            </div>
           </div>
           <select className="select" style={{ width: 148 }} value={xpSkill} onChange={(ev) => setXpSkill(ev.target.value)}>
             {SKILLS.map((s) => (
               <option key={s.key} value={s.key}>{s.name} ({char.skills[s.key] ?? 0})</option>
             ))}
           </select>
-          <button className="btn sm" disabled={char.xp < 2 || nivelPericia >= 5} onClick={() => spend(2, { skills: { ...char.skills, [xpSkill]: nivelPericia + 1 } })}>
+          <button
+            className="btn sm"
+            disabled={char.xp < 2 || (!poderesOn && nivelPericia >= 5)}
+            onClick={() => spend(2, { skills: { ...char.skills, [xpSkill]: nivelPericia + 1 } })}
+          >
             2 XP
           </button>
         </div>
@@ -1873,8 +1890,9 @@ function ProgressoPanel({
           <div className="grow">
             <strong>Atributo +1</strong>
             <div className="tiny muted">
-              {custoAtributo || '—'} XP · {char.attrs[xpAttr]} → {char.attrs[xpAttr] + 1}
+              {!(poderesOn && char.attrs[xpAttr] >= 20) ? custoAtributo : '—'} XP · {char.attrs[xpAttr]} → {char.attrs[xpAttr] + 1}
               {char.attrs[xpAttr] === 1 ? ' (1→2 = 4 XP)' : ''}
+              {!poderesOn && char.attrs[xpAttr] >= 5 ? ' (teto humano 5)' : ''}
             </div>
           </div>
           <select className="select" style={{ width: 148 }} value={xpAttr} onChange={(ev) => setXpAttr(ev.target.value as keyof Character['attrs'])}>
@@ -1884,7 +1902,7 @@ function ProgressoPanel({
           </select>
           <button
             className="btn sm"
-            disabled={custoAtributo === 0 || char.xp < custoAtributo}
+            disabled={custoAtributo === 0 || char.xp < custoAtributo || (!poderesOn && char.attrs[xpAttr] >= 5) || char.attrs[xpAttr] >= 20}
             onClick={() => {
               const attrs = { ...char.attrs, [xpAttr]: char.attrs[xpAttr] + 1 };
               const patch: Partial<Character> = { attrs };

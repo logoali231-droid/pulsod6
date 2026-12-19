@@ -89,6 +89,10 @@ export function implantLimit(c: Character): number {
   return Math.max(0, c.attrs.corpo - 1 + bonus);
 }
 
+/** Teto humano dos atributos e perícias (Corebook §23). */
+export const ATTR_MAX = 5;
+export const SKILL_MAX = 5;
+
 /** Custo em XP para subir um atributo a partir do valor atual (Corebook §23). */
 export function attrXpCost(current: number): number {
   // 1→2 não está na tabela do livro; adotado 4 XP (ver DECISOES #24).
@@ -96,7 +100,8 @@ export function attrXpCost(current: number): number {
   if (current === 2) return 6;
   if (current === 3) return 8;
   if (current === 4) return 12;
-  return 0;
+  // Acima do teto humano (só com Poderes Sobre-humanos): 16, 20, 24…
+  return 12 + (current - 4) * 4;
 }
 
 export interface CreationCheck {

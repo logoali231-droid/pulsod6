@@ -203,6 +203,7 @@ export const MODULES: ModuleDef[] = [
       'Poderes prontos: Rajada de Energia (nível 3, dano 3 + excedentes; falhar sofre 1d3 de Vitalidade), Voo (nível 3, qualquer zona; falhar cai), Regeneração (nível 4, 1 ação recupera 3 + excedentes), Telecinesia (nível 3, objetos do tamanho de uma pessoa; com 4 sucessos arremessa causando dano 3).',
       'Mutação obrigatória a cada 2 níveis de Foco comprados (não conta no teto de desvantagens da criação): física (pele escamada, olhos brilhantes, braço deformado) ou mental (sussurros, frieza, sede de energia).',
       'Evolução: nível de Foco por 2 XP, poder novo por 3 XP.',
+      'Sobre-humano na mesa: com este módulo ligado, atributos e perícias não têm o teto humano 5 — a ficha e a loja deixam passar de 5 (atributo acima de 5 custa 16, 20, 24… XP).',
     ],
     value: {
       label: 'Foco',

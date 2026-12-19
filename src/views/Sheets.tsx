@@ -227,6 +227,9 @@ function SheetEditor({
   const [nota, setNota] = useState('');
   const [medRoll, setMedRoll] = useState<{ r: PoolResult; dif: number; tipo: string } | null>(null);
   const [tratamentoUsado, setTratamentoUsado] = useState(false);
+  const [modulosAbertos, setModulosAbertos] = useState(
+    () => typeof window === 'undefined' || window.innerWidth >= 640
+  );
   const max = vitMax(char);
   const estado = estadoCharacter(char);
   const attrSpent = attrPointsSpent(char);
@@ -360,27 +363,72 @@ function SheetEditor({
 
       {nota && <div className="hint-box" style={{ marginBottom: 14 }}>{nota}</div>}
 
-      {modulosAtivos.length > 0 && (
-        <div className="panel module-summary">
-          <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <h3 style={{ marginBottom: 0 }}>Módulos ativos ({modulosAtivos.length})</h3>
+      <div className="panel module-quick" id="modulos-cenario">
+        <div className="row between module-quick-head" style={{ gap: 8 }}>
+          <div className="grow">
+            <h3 style={{ marginBottom: 2 }}>Módulos do cenário</h3>
+            <span className="tiny muted">
+              {modulosAtivos.length} de {MODULES.length} ativos · ligue aquí só nesta ficha, ou na aba Mesa para valer no grupo todo
+            </span>
+          </div>
+          <div className="row" style={{ gap: 6 }}>
+            {modulosAtivos.length > 0 && (
+              <button
+                className="btn sm ghost"
+                onClick={() => document.getElementById('paineis-modulos')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              >
+                Abrir painéis ↓
+              </button>
+            )}
             <button
-              className="btn sm ghost"
-              onClick={() => document.getElementById('modulos-cenario')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="btn sm ghost quick-toggle"
+              aria-expanded={modulosAbertos}
+              aria-controls="module-quick-grid"
+              onClick={() => setModulosAbertos((v) => !v)}
             >
-              Abrir painéis ↓
+              {modulosAbertos ? 'Ocultar' : 'Mostrar'}
             </button>
           </div>
+        </div>
+        {modulosAtivos.length > 0 && (
           <div className="row module-chips" style={{ marginTop: 8 }}>
             {moduleChips(char, party).map((chip) => (
               <span key={chip.key} className="chip module-chip">{chip.icon} {chip.text}</span>
             ))}
           </div>
-          <div className="tiny muted" style={{ marginTop: 8 }}>
-            Ligados na ficha ou na mesa. O painel de cada módulo fica em “Módulos do cenário”.
+        )}
+        {modulosAbertos && (
+          <div className="module-quick-grid" id="module-quick-grid">
+            {MODULES.map((m) => {
+              const naFicha = isModuleOn(char, m.key);
+              const naMesa = party.modules?.[m.key] === true;
+              const on = naFicha || naMesa;
+              return (
+                <button
+                  key={m.key}
+                  type="button"
+                  className={`quick-mod ${on ? 'on' : ''}`}
+                  role="switch"
+                  aria-checked={naFicha}
+                  aria-label={`${naFicha ? 'Desligar' : 'Ligar'} módulo ${m.name} nesta ficha`}
+                  title={`${m.name} — ${m.summary}`}
+                  onClick={() => toggleModule(m.key)}
+                >
+                  <span className="module-n">{m.n}</span>
+                  <span className="quick-mod-ico" aria-hidden="true">{m.icon}</span>
+                  <span className="quick-mod-text">
+                    <span className="quick-mod-name">{m.name.split(':')[0]}</span>
+                    <span className={`quick-mod-sub ${on ? (naMesa && naFicha ? 'both' : naMesa ? 'mesa' : 'ficha') : ''}`}>
+                      {naMesa && naFicha ? 'Mesa + ficha' : naMesa ? 'Na mesa' : naFicha ? 'Nesta ficha' : 'Desligado'}
+                    </span>
+                  </span>
+                  <span className={`switch sm ${naFicha ? 'on' : ''}`} aria-hidden="true"><span className="knob" /></span>
+                </button>
+              );
+            })}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="grid g2">
         <div>
@@ -878,62 +926,56 @@ function SheetEditor({
 
           <MercadoPanel char={char} onChange={onChange} setNota={setNota} escondido={sobrevivenciaOn} />
 
-          <div className="panel" id="modulos-cenario">
-            <div className="row between" style={{ marginBottom: 4 }}>
-              <h3 style={{ marginBottom: 0 }}>Módulos do cenário</h3>
-              <span className="badge-count">{modulosAtivos.length} / {MODULES.length} ativos</span>
-            </div>
-            <div className="tiny muted" style={{ marginBottom: 12 }}>
-              Módulo pode estar ligado na mesa (vale para todos) ou só nesta ficha. Painéis de grupo
-              (Base, Domínio, Veículo, pistas, relógios, Estoque, comida, contratos) leem o estado da mesa.
-            </div>
-            <div className="grid" style={{ gap: 10 }}>
-              {MODULES.map((m) => {
-                const naFicha = isModuleOn(char, m.key);
-                const naMesa = party.modules?.[m.key] === true;
-                const on = naFicha || naMesa;
-                return (
-                  <div key={m.key} id={`mod-${m.key}`} className={`module ${on ? 'on' : ''}`}>
-                    <div className="module-head">
-                      <div className="grow">
-                        <div className="module-title">
-                          <span className="module-n">{m.n}</span>
-                          <span className="module-ico">{m.icon}</span>
-                          <strong>{m.name}</strong>
-                          <span className={`pill ${on ? 'Ileso' : 'Caído'}`}>
-                            {naMesa && naFicha ? 'Mesa + ficha' : naMesa ? 'Na mesa' : naFicha ? 'Na ficha' : 'Desligado'}
-                          </span>
-                        </div>
-                        <div className="tiny muted">{m.summary}</div>
-                      </div>
-                      <button
-                        className={`switch ${naFicha ? 'on' : ''}`}
-                        role="switch"
-                        aria-checked={naFicha}
-                        aria-label={`${naFicha ? 'Desligar' : 'Ligar'} módulo ${m.name} nesta ficha`}
-                        title="Liga/desliga só nesta ficha (na mesa é na aba Mesa)"
-                        onClick={() => toggleModule(m.key)}
-                      >
-                        <span className="knob" />
-                      </button>
-                    </div>
-                    {on && (
-                      <div className="module-body">
-                        <ModuleBody char={char} onChange={onChange} moduleKey={m.key} party={party} setParty={setParty} setNota={setNota} />
-                        <ul className="module-rules">
-                          {m.rules.map((r, i) => (
-                            <li key={i}>{r}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
         </div>
       </div>
+
+      {modulosAtivos.length > 0 && (
+        <div className="panel" id="paineis-modulos">
+          <div className="row between" style={{ marginBottom: 4 }}>
+            <h3 style={{ marginBottom: 0 }}>Painéis dos módulos ativos</h3>
+            <button
+              className="btn sm ghost"
+              onClick={() => document.getElementById('modulos-cenario')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            >
+              ↑ Toggles
+            </button>
+          </div>
+          <div className="tiny muted" style={{ marginBottom: 12 }}>
+            Painéis de grupo (Base, Domínio, Veículo, pistas, relógios, Estoque, comida, contratos) leem o estado da mesa.
+          </div>
+          <div className="module-panels-grid">
+            {modulosAtivos.map((m) => {
+              const naFicha = isModuleOn(char, m.key);
+              const naMesa = party.modules?.[m.key] === true;
+              return (
+                <div key={m.key} id={`mod-${m.key}`} className="module on">
+                  <div className="module-head">
+                    <div className="grow">
+                      <div className="module-title">
+                        <span className="module-n">{m.n}</span>
+                        <span className="module-ico">{m.icon}</span>
+                        <strong>{m.name}</strong>
+                        <span className={`pill ${naMesa && naFicha ? 'Ileso' : 'Ferido'}`}>
+                          {naMesa && naFicha ? 'Mesa + ficha' : naMesa ? 'Na mesa' : 'Na ficha'}
+                        </span>
+                      </div>
+                      <div className="tiny muted">{m.summary}</div>
+                    </div>
+                  </div>
+                  <div className="module-body">
+                    <ModuleBody char={char} onChange={onChange} moduleKey={m.key} party={party} setParty={setParty} setNota={setNota} />
+                    <ul className="module-rules">
+                      {m.rules.map((r, i) => (
+                        <li key={i}>{r}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="grid g2">
         {lacosOn ? (

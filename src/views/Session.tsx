@@ -36,6 +36,15 @@ function validarSnapshot(raw: unknown): Character[] | null {
   return raw as Character[];
 }
 
+function baixarMural(nome: string, corpo: string) {
+  const url = URL.createObjectURL(new Blob([corpo], { type: 'text/markdown' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nome;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function Session({ chars, setChars, narrator, setNarrator, party, setParty }: Props) {
   const [author, setAuthor] = usePersistentState('pulso.session.author', 'Narrador');
   const [messages, setMessages] = usePersistentState<Message[]>('pulso.session.log', []);
@@ -120,6 +129,12 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
     channel.current?.postMessage(msg);
     mesh.send({ type: 'chat', ...msg });
     setDraft('');
+  }
+
+  function exportarMural() {
+    const linhas = messages.map((m) => `**${m.author}** · ${new Date(m.at).toLocaleString('pt-BR')}\n\n${m.text}`);
+    const corpo = `# Mural da sessão · Pulso d6\n\n${linhas.join('\n\n') || '(sem mensagens)'}\n`;
+    baixarMural(`pulso-d6-mural-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.md`, corpo);
   }
 
   function patchChar(id: string, patch: Partial<Character>) {
@@ -559,7 +574,10 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
             <div className="row between">
               <h3 style={{ marginBottom: 0 }}>Mural da sessão</h3>
               {messages.length > 0 && (
-                <button className="btn sm ghost" onClick={() => setMessages([])}>Limpar</button>
+                <>
+                  <button className="btn sm" onClick={exportarMural}>⬇️ Exportar .md</button>
+                  <button className="btn sm ghost" onClick={() => { if (confirm('Limpar o mural da sessão? Isso apaga as mensagens deste aparelho.')) setMessages([]); }}>Limpar</button>
+                </>
               )}
             </div>
             <div className="log" style={{ marginTop: 10, minHeight: 120 }}>

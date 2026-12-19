@@ -6,6 +6,7 @@ import { clamp, uid } from '../lib/dice';
 import { MODULES, isModuleOn } from '../data/modules';
 import { applyDamage, descanso, vitMax } from '../lib/rules';
 import { CLOCK_DEFAULT } from '../lib/paineis';
+import Chronicle, { migrateCronica, migrateLore, type CronicaEntry, type LoreEntry } from '../components/Chronicle';
 import { MARKET, TESOURO_FONTES, acessoTexto, rollLoot } from '../data/market';
 import type { LootResultado, TesouroFonte } from '../data/market';
 
@@ -100,6 +101,8 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
   const [fonteTesouro, setFonteTesouro] = useState<TesouroFonte>('bandidos');
   const [fichaExport, setFichaExport] = useState('');
   const [gatilhos, setGatilhos] = useState([false, false, false]);
+  const [cronica, setCronica] = usePersistentState<CronicaEntry[]>('pulso.cronica.v1', [], migrateCronica);
+  const [lore, setLore] = usePersistentState<LoreEntry[]>('pulso.lore.v1', [], migrateLore);
 
   const grupo = chars.filter((c) => c.inParty && !c.npc);
   const backupVelho = !lastBackup || Date.now() - lastBackup > 7 * 86400000;
@@ -239,6 +242,28 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
 
   function fimDeSessao() {
     const xp = gatilhos.filter(Boolean).length;
+    const numero = Math.max(0, ...grupo.map((c) => c.sessions), ...cronica.map((e) => e.sessao)) + 1;
+    const marcados = [
+      'compareceu à sessão inteira',
+      'avançou o objetivo/trama',
+      'boa interpretação ou usou uma Desvantagem',
+    ].filter((_, i) => gatilhos[i]);
+    const entrada: CronicaEntry = {
+      id: uid('cro'),
+      sessao: numero,
+      titulo: `Sessão ${numero} concluída`,
+      texto: [
+        `Sessão encerrada com ${grupo.length} personagem(ns) no grupo.`,
+        `Gatilhos: ${marcados.length ? marcados.join('; ') : 'nenhum'}.`,
+        `XP: +${xp} por personagem.`,
+        'Laços: 1 ponto recuperado por Laço.',
+        `Mesa: comida ${party.comida}/4 · Estoque ${party.estoque}/4 · Base nível ${party.base.nivel} · Domínio Poder ${party.dominio.poder}.`,
+        'Acrescente aqui os fatos, NPCs e pistas que apareceram na mesa.',
+      ].join('\n'),
+      tag: 'Sessão',
+      publico: true,
+      at: Date.now(),
+    };
     setChars((prev) =>
       prev.map((c) =>
         noGrupo(c)
@@ -252,11 +277,12 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
           : c
       )
     );
+    setCronica((prev) => [entrada, ...prev]);
     setGatilhos([false, false, false]);
     setAviso(
       `Fim de sessão: +1 sessão e 1 ponto recuperado por Laço em ${grupo.length} personagem(ns)` +
         (xp ? `, +${xp} XP pelos gatilhos marcados` : '') +
-        '. Nível de Laço só sobe por eventos na ficção.'
+        `. Nível de Laço só sobe por eventos na ficção. Crônica: entrada da Sessão ${numero} criada.`
     );
   }
 
@@ -266,7 +292,7 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
         <div>
           <h2>Mesa: dados e ajustes</h2>
           <p>
-            Backup de tudo, módulos da mesa, o relógio de Períodos e o tema do cenário.
+            Backup de tudo, módulos da mesa, crônica e lore do narrador, o relógio de Períodos e o tema do cenário.
             Nada sai deste aparelho sem você mandar.
           </p>
         </div>
@@ -391,6 +417,14 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
           Veículo {party.veiculo.nome || 'sem nome'} (Int {party.veiculo.integridade}/{party.veiculo.integridadeMax ?? 5})
         </div>
       </div>
+
+      <Chronicle
+        cronica={cronica}
+        setCronica={setCronica}
+        lore={lore}
+        setLore={setLore}
+        nextSessao={Math.max(0, ...grupo.map((c) => c.sessions), ...cronica.map((e) => e.sessao)) + 1}
+      />
 
       <div className="grid g2" style={{ marginTop: 16 }}>
         <div className="panel">

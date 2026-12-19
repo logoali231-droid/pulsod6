@@ -47,6 +47,9 @@ const STORAGE_LABELS: Record<string, string> = {
   'pulso.combat.v1': 'combate',
   'pulso.encounters.v1': 'encontros',
   'pulso.compendium.v1': 'compêndio',
+  'pulso.cronica.v1': 'crônica da campanha',
+  'pulso.lore.v1': 'lore do mundo',
+  'pulso.session.log': 'mural da sessão',
   'pulso.narrator': 'modo narrador',
   'pulso.theme': 'tema',
 };

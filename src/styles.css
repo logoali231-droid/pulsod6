@@ -605,11 +605,19 @@ table.table td { padding: 9px 9px; border-bottom: 1px solid rgba(54, 43, 77, 0.5
   .board-grid { grid-template-columns: 1fr; }
 }
 
+/* ---------- crônica e lore do narrador ---------- */
+.chron-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; max-height: 460px; overflow-y: auto; padding-right: 2px; }
+.chron-entry { border: 1px solid var(--line); border-radius: 12px; background: #171124; padding: 12px 14px; }
+.chron-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chron-entry .chron-text { margin: 8px 0 0; font-size: 14.5px; color: #d3cbe1; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chron-form { border: 1px dashed var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; background: rgba(21, 15, 36, 0.55); }
+.chron-guide { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); line-height: 1.5; }
+
 /* ---------- ficha em PDF (imprimir) ---------- */
 @media print {
   body { background: #fff !important; color: #000 !important; }
   .sidebar, .mobile-nav, .mobile-head, .install-banner, .install-float, .storage-warn, .view-head .row, .btn, .switch, .module-quick,
-  .module-chips, .board, .wizard-steps { display: none !important; }
+  .module-chips, .board, .wizard-steps, .chron-form, .chron-actions, .guia-narrador { display: none !important; }
   .main { padding: 0 !important; }
   .panel, .stat, .module, .combatant {
     background: #fff !important; color: #000 !important; border: 1px solid #999 !important;

@@ -2,9 +2,10 @@ import { useRef, useState } from 'react';
 import type { Character, PartyState } from '../types';
 import { usePersistentState } from '../lib/store';
 import { useTheme, THEMES } from '../lib/theme';
-import { clamp } from '../lib/dice';
+import { clamp, uid } from '../lib/dice';
 import { MODULES, isModuleOn } from '../data/modules';
 import { applyDamage, descanso, vitMax } from '../lib/rules';
+import { CLOCK_DEFAULT } from '../lib/paineis';
 import { MARKET, TESOURO_FONTES, acessoTexto, rollLoot } from '../data/market';
 import type { LootResultado, TesouroFonte } from '../data/market';
 
@@ -349,7 +350,17 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
               <button
                 key={m.key}
                 className={`chip ${on ? 'active' : ''}`}
-                onClick={() => setParty((p) => ({ ...p, modules: { ...p.modules, [m.key]: !on } }))}
+                onClick={() =>
+                  setParty((p) => {
+                    const next = !on;
+                    const nomeRelogio = CLOCK_DEFAULT[m.key];
+                    const relogios =
+                      next && nomeRelogio && !p.relogios.some((r) => r.module === m.key)
+                        ? [...p.relogios, { id: uid('clk'), module: m.key, name: nomeRelogio, value: 0 }]
+                        : p.relogios;
+                    return { ...p, relogios, modules: { ...p.modules, [m.key]: next } };
+                  })
+                }
               >
                 {m.icon} {m.n}. {m.name}
               </button>

@@ -3,7 +3,7 @@ import type { Character, CompendiumEntry, Implante, PartyState } from '../types'
 import { SKILLS, ATTRS, ATTR_NAMES, SETTINGS, cenarioDef } from '../data/rules';
 import { IMPLANTES, newCharacter } from '../data/compendium';
 import type { ImplanteDef } from '../data/compendium';
-import { MODULES, activeModules, isModuleOn, moduleChips, moduleValue } from '../data/modules';
+import { MODULES, activeModulesFor, isModuleOn, moduleChips, moduleValue } from '../data/modules';
 import type { ModuleKey } from '../data/modules';
 import { MARKET, comprar, investir, riquezaEfetiva, vender } from '../data/market';
 import type { MarketItem } from '../data/market';
@@ -186,11 +186,11 @@ export default function Sheets({ chars, setChars, entries, onStartCombat, party,
                   <span className="chip">{c.xp} XP</span>
                 </div>
                 <div className="row module-chips">
-                  {moduleChips(c).length === 0 && <span className="tiny muted">Sem módulos na ficha</span>}
-                  {moduleChips(c).slice(0, 3).map((chip) => (
+                  {moduleChips(c, party).length === 0 && <span className="tiny muted">Sem módulos ativos</span>}
+                  {moduleChips(c, party).slice(0, 3).map((chip) => (
                     <span key={chip.key} className="chip module-chip">{chip.icon} {chip.text}</span>
                   ))}
-                  {moduleChips(c).length > 3 && <span className="chip">+{moduleChips(c).length - 3}</span>}
+                  {moduleChips(c, party).length > 3 && <span className="chip">+{moduleChips(c, party).length - 3}</span>}
                 </div>
               </button>
             );
@@ -240,6 +240,7 @@ function SheetEditor({
   const sobrevivenciaOn = party.modules?.sobrevivencia === true || isModuleOn(char, 'sobrevivencia');
   const lacosOn = party.modules?.lacos === true || isModuleOn(char, 'lacos');
   const sanidadeOn = party.modules?.sanidade === true || isModuleOn(char, 'sanidade');
+  const modulosAtivos = activeModulesFor(char, party.modules);
 
   function setAttr(key: keyof Character['attrs'], value: number) {
     const novo = clamp(value, 1, 5);
@@ -337,7 +338,7 @@ function SheetEditor({
               {char.npc ? 'NPC · ' : ''}{estado} · Vit {char.vit}/{max}
             </span>
             <div className="row module-chips" style={{ marginTop: 6 }}>
-              {moduleChips(char).map((chip) => (
+              {moduleChips(char, party).map((chip) => (
                 <span key={chip.key} className="chip module-chip">{chip.icon} {chip.text}</span>
               ))}
             </div>
@@ -358,6 +359,28 @@ function SheetEditor({
       </div>
 
       {nota && <div className="hint-box" style={{ marginBottom: 14 }}>{nota}</div>}
+
+      {modulosAtivos.length > 0 && (
+        <div className="panel module-summary">
+          <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <h3 style={{ marginBottom: 0 }}>Módulos ativos ({modulosAtivos.length})</h3>
+            <button
+              className="btn sm ghost"
+              onClick={() => document.getElementById('modulos-cenario')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            >
+              Abrir painéis ↓
+            </button>
+          </div>
+          <div className="row module-chips" style={{ marginTop: 8 }}>
+            {moduleChips(char, party).map((chip) => (
+              <span key={chip.key} className="chip module-chip">{chip.icon} {chip.text}</span>
+            ))}
+          </div>
+          <div className="tiny muted" style={{ marginTop: 8 }}>
+            Ligados na ficha ou na mesa. O painel de cada módulo fica em “Módulos do cenário”.
+          </div>
+        </div>
+      )}
 
       <div className="grid g2">
         <div>
@@ -855,10 +878,10 @@ function SheetEditor({
 
           <MercadoPanel char={char} onChange={onChange} setNota={setNota} escondido={sobrevivenciaOn} />
 
-          <div className="panel">
+          <div className="panel" id="modulos-cenario">
             <div className="row between" style={{ marginBottom: 4 }}>
               <h3 style={{ marginBottom: 0 }}>Módulos do cenário</h3>
-              <span className="badge-count">{activeModules(char).length} / {MODULES.length} na ficha</span>
+              <span className="badge-count">{modulosAtivos.length} / {MODULES.length} ativos</span>
             </div>
             <div className="tiny muted" style={{ marginBottom: 12 }}>
               Módulo pode estar ligado na mesa (vale para todos) ou só nesta ficha. Painéis de grupo
@@ -870,7 +893,7 @@ function SheetEditor({
                 const naMesa = party.modules?.[m.key] === true;
                 const on = naFicha || naMesa;
                 return (
-                  <div key={m.key} className={`module ${on ? 'on' : ''}`}>
+                  <div key={m.key} id={`mod-${m.key}`} className={`module ${on ? 'on' : ''}`}>
                     <div className="module-head">
                       <div className="grow">
                         <div className="module-title">

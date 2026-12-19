@@ -164,22 +164,23 @@ button { touch-action: manipulation; }
   .mobile-brand span { font-size: 11.5px; color: var(--muted); }
 
   .mobile-nav {
-    display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; gap: 4px;
+    display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; gap: 2px;
     background: rgba(18, 15, 28, 0.96); border-top: 1px solid var(--line);
-    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
     backdrop-filter: blur(14px);
     overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
     scroll-snap-type: x proximity;
   }
   .mobile-nav::-webkit-scrollbar { display: none; }
   .mobile-nav button {
-    position: relative; flex: 1 0 64px; min-width: 64px; background: none; border: 0; color: var(--muted);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-    min-height: 52px; padding: 6px 8px; border-radius: 14px; scroll-snap-align: center;
+    position: relative; flex: 1 1 0; min-width: 0; background: none; border: 0; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    min-height: 52px; padding: 6px 1px; border-radius: 14px; scroll-snap-align: center;
   }
   .mobile-nav button .ico { font-size: 20px; line-height: 1; }
   .mobile-nav button .lbl {
-    font-size: 11px; letter-spacing: 0; white-space: nowrap;
+    font-size: 9.5px; letter-spacing: -0.2px; white-space: nowrap; max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis;
   }
   .mobile-nav button.active {
     color: var(--accent); background: var(--accent-fill);
@@ -469,7 +470,9 @@ table.table td { padding: 9px 9px; border-bottom: 1px solid rgba(54, 43, 77, 0.5
   .install-actions { width: 100%; }
   .install-btn { flex: 1; justify-content: center; padding: 14px 16px; }
   .install-close { order: 2; }
-  .install-float { right: 12px; left: 12px; text-align: center; }
+  .install-float {
+    right: 12px; left: auto; text-align: center; padding: 10px 14px; font-size: 14px;
+  }
   /* Formulários e textos longos em telas de 390 px */
   .panel { padding: 14px; }
   .panel h3 { letter-spacing: 0.5px; }
@@ -483,6 +486,15 @@ table.table td { padding: 9px 9px; border-bottom: 1px solid rgba(54, 43, 77, 0.5
   .row > .btn { max-width: 100%; white-space: normal; }
   .hint-box { overflow-wrap: anywhere; }
 }
+
+@media (max-width: 380px) {
+  .mobile-nav button .lbl { font-size: 9px; }
+  .mobile-nav button .ico { font-size: 18px; }
+}
+
+/* Alvos de rolagem (XP, módulos) não ficam atrás do cabeçalho fixo. */
+#progresso-xp, #modulos-cenario, .module[id] { scroll-margin-top: 86px; }
+.module-summary { margin-bottom: 16px; }
 
 /* ---------- painéis dos módulos ---------- */
 .module-panel { margin-bottom: 10px; }

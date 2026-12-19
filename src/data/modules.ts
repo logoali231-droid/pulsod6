@@ -1,4 +1,4 @@
-import type { Character, ModuleKey } from '../types';
+import type { Character, ModuleKey, PartyState } from '../types';
 
 export type { ModuleKey };
 
@@ -268,6 +268,22 @@ export function isModuleOn(c: Character, key: ModuleKey): boolean {
   return c.modules?.[key] === true;
 }
 
+export function isModuleActive(
+  c: Character,
+  partyModules: Partial<Record<ModuleKey, boolean>> | undefined,
+  key: ModuleKey
+): boolean {
+  return isModuleOn(c, key) || partyModules?.[key] === true;
+}
+
+/** Módulos ligados nesta ficha ou na mesa (vale para o grupo). */
+export function activeModulesFor(
+  c: Character,
+  partyModules: Partial<Record<ModuleKey, boolean>> | undefined
+): ModuleDef[] {
+  return MODULES.filter((m) => isModuleActive(c, partyModules, m.key));
+}
+
 /**
  * Valor legado/de ficha do módulo. Para módulos de mesa (estoque, base,
  * domínio, relógios…) o número atual vive no PartyState; aqui pode restar
@@ -281,13 +297,38 @@ export function activeModules(c: Character): ModuleDef[] {
   return MODULES.filter((m) => isModuleOn(c, m.key));
 }
 
-/** Chips curtos para o cartão e o topo da ficha — só números atuais da ficha. */
-export function moduleChips(c: Character): { key: ModuleKey; icon: string; text: string }[] {
-  return activeModules(c).map((m) => {
+/** Chips curtos do cartão e do topo da ficha, com valores atuais da ficha e da mesa. */
+export function moduleChips(
+  c: Character,
+  party?: PartyState
+): { key: ModuleKey; icon: string; text: string }[] {
+  return activeModulesFor(c, party?.modules).map((m) => {
     let text = `${m.n}. ${m.name}`;
     if (m.key === 'sanidade') text = `Sanidade · Estresse ${c.estresse ?? 0}`;
     else if (m.key === 'cibernetica') text = `Cibernética · ${c.implantes?.length ?? 0} implante(s)`;
     else if (m.key === 'culinaria') text = `Culinária · ${c.elixires?.length ?? 0} elixir(es)`;
+    else if (m.key === 'sobrevivencia' && party) text = `Sobrevivência · Estoque ${party.estoque}/4`;
+    else if (m.key === 'veiculos' && party) {
+      const v = party.veiculo;
+      text = `Veículos · ${v.nome || 'sem nome'} · Int ${v.integridade}/${v.integridadeMax ?? 5}`;
+    } else if (m.key === 'investigacao' && party) {
+      const achadas = party.pistas.filter((p) => p.achada).length;
+      text = party.pistas.length
+        ? `Investigação · ${achadas}/${party.pistas.length} pista(s) achada(s)`
+        : 'Investigação · sem pistas ainda';
+    } else if (m.key === 'espionagem' && party) {
+      const alarme = Math.max(0, ...party.relogios.filter((r) => r.module === 'espionagem').map((r) => r.value));
+      text = `Espionagem · Alarme ${alarme}/6`;
+    } else if (m.key === 'fluxo' && party) {
+      const tensao = Math.max(0, ...party.relogios.filter((r) => r.module === 'fluxo').map((r) => r.value));
+      text = `Fluxo · Tensão ${tensao}/6`;
+    } else if (m.key === 'sangue') {
+      text = `Magia de Sangue · Corrupção ${moduleValue(c, m.key)}/${m.value?.max ?? 5}`;
+    } else if (m.key === 'sobrevivencia') text = 'Sobrevivência · Estoque do grupo';
+    else if (m.key === 'veiculos') text = 'Veículos · painel da mesa';
+    else if (m.key === 'investigacao') text = 'Investigação · painel da mesa';
+    else if (m.key === 'espionagem') text = 'Espionagem · painel da mesa';
+    else if (m.key === 'fluxo') text = 'Fluxo · painel da mesa';
     else if (m.value) text = `${m.name} · ${m.value.label} ${moduleValue(c, m.key)}`;
     return { key: m.key, icon: m.icon, text };
   });

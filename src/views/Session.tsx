@@ -262,7 +262,7 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
         </div>
         <div className="row">
           <span className="chip" style={{ color: online ? 'var(--green)' : 'var(--muted)' }}>
-            {online ? 'abas ligadas' : 'abas desligadas'}
+            {online ? 'mural local ativo' : 'mural local indisponível'}
           </span>
           <button className="btn sm" onClick={reloadFromStorage}>
             Atualizar do aparelho
@@ -315,7 +315,7 @@ export default function Session({ chars, setChars, narrator, setNarrator, party,
                   return (
                     <div key={c.id} className="combatant">
                       <div className="init" style={{ fontSize: narrator ? 12 : 15 }}>
-                        {narrator ? estado : <>{c.vit}<small>/{max}</small></>}
+                        {narrator ? estado : <>{c.vit}<small style={{ display: 'inline', fontSize: '0.65em' }}>/{max}</small></>}
                       </div>
                       <div style={{ minWidth: 0 }}>
                         <div className="row between" style={{ gap: 8 }}>

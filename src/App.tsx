@@ -353,7 +353,7 @@ export default function App() {
         </ErrorBoundary>
       </main>
 
-      <nav className="mobile-nav">
+      <nav className="mobile-nav" aria-label="Navegação principal">
         {TABS.map((t) => (
           <button
             key={t.key}

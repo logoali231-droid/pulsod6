@@ -41,11 +41,29 @@ const STEPS: Record<InstallPlatform, { title: string; lines: string[] }> = {
   },
 };
 
+const BANNER_HIDDEN_KEY = 'pulso.install-banner-hidden.v1';
+
 export default function InstallApp() {
   const { installed, canPrompt, install, platform } = useInstallPrompt();
   const [help, setHelp] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHiddenState] = useState(() => {
+    try {
+      return localStorage.getItem(BANNER_HIDDEN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [msg, setMsg] = useState('');
+
+  function setHidden(value: boolean) {
+    setHiddenState(value);
+    try {
+      if (value) localStorage.setItem(BANNER_HIDDEN_KEY, '1');
+      else localStorage.removeItem(BANNER_HIDDEN_KEY);
+    } catch {
+      /* storage bloqueado: some só nesta sessão */
+    }
+  }
 
   if (installed) return null;
 
@@ -104,7 +122,13 @@ export default function InstallApp() {
 
       {help && (
         <div className="modal-backdrop" onClick={() => setHelp(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={steps.title}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="row between" style={{ marginBottom: 14 }}>
               <h3 style={{ margin: 0, fontSize: 20 }}>{steps.title}</h3>
               <button className="btn sm ghost" onClick={() => setHelp(false)}>

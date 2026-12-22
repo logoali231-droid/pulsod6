@@ -530,6 +530,11 @@ table.table td { padding: 9px 9px; border-bottom: 1px solid rgba(54, 43, 77, 0.5
 .switch.sm { width: 46px; height: 26px; padding: 2px; margin-left: auto; }
 .switch.sm .knob { width: 20px; height: 20px; }
 .switch.sm.on .knob { transform: translateX(20px); }
+.module-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.module-picker .quick-mod { width: auto; min-width: 0; flex: 0 1 auto; padding: 7px 10px; }
+.module-picker .quick-mod .quick-mod-text { flex: 0 1 auto; }
+.module-picker .quick-mod .switch.sm { margin-left: 6px; flex: 0 0 40px; }
+.module-picker .quick-mod-ico { font-size: 14px; }
 
 .module-panels-grid { column-width: 340px; column-gap: 12px; }
 .module-panels-grid .module {

@@ -19,6 +19,34 @@ export interface CustomField {
   value: string;
 }
 
+/**
+ * Módulo criado pelo mestre (homebrew). A chave evita colisão com os
+ * módulos oficiais e serve de id na ficha e na editação.
+ */
+export interface CustomModule {
+  key: string;
+  name: string;
+  icon?: string;
+  summary: string;
+  rules: string[];
+  /**
+   * Opcional: chip de valor na ficha (ex.: nível de um módulo homebrew).
+   */
+  value?: CustomModuleValue;
+}
+
+export interface CustomModuleValue {
+  label: string;
+  max: number;
+  hint?: (c: Character) => string;
+}
+
+export type CustomModuleDef = CustomModule;
+
+export function isCustomModule(m: unknown): m is CustomModule {
+  return typeof m === 'object' && m !== null && typeof (m as any).key === 'string' && Array.isArray((m as any).rules);
+}
+
 export interface Specialization {
   id: string;
   /** Perícia em que a especialização vale (+1 dado quando aplicável). */
@@ -314,6 +342,8 @@ export interface Combat {
   combatants: Combatant[];
   log: string[];
 }
+
+
 
 export type EntryCategory =
   | 'Magia'

@@ -4,7 +4,10 @@ import { SKILLS, ATTRS, ATTR_NAMES, SETTINGS, cenarioDef } from '../data/rules';
 import { IMPLANTES, newCharacter } from '../data/compendium';
 import type { ImplanteDef } from '../data/compendium';
 import { MODULES, activeModulesFor, isModuleOn, moduleChips, moduleValue } from '../data/modules';
+import type { ModuleDef } from '../data/modules';
 import type { ModuleKey } from '../data/modules';
+import type { CustomModule } from '../types';
+import { useCustomModules } from '../lib/customModules';
 import { MARKET, comprar, investir, riquezaEfetiva, vender } from '../data/market';
 import type { MarketItem } from '../data/market';
 import { clamp, rollPool, uid } from '../lib/dice';
@@ -240,13 +243,15 @@ function SheetEditor({
   const mochilas = char.items.filter((i) => /mochila/i.test(i.name)).length;
   const checks = creationChecks(char);
   const avisos = checks.filter((c) => !c.ok);
+  const [custom] = useCustomModules();
+  const modulosTodos: (ModuleDef | CustomModule)[] = [...MODULES, ...custom];
   const sobrevivenciaOn = party.modules?.sobrevivencia === true || isModuleOn(char, 'sobrevivencia');
   const lacosOn = party.modules?.lacos === true || isModuleOn(char, 'lacos');
   const sanidadeOn = party.modules?.sanidade === true || isModuleOn(char, 'sanidade');
   const poderesOn = party.modules?.poderes === true || isModuleOn(char, 'poderes');
   const attrMax = poderesOn ? 20 : 5;
   const skillMax = poderesOn ? 20 : 5;
-  const modulosAtivos = activeModulesFor(char, party.modules);
+  const modulosAtivos = activeModulesFor(char, party.modules, custom);
 
   function setAttr(key: keyof Character['attrs'], value: number) {
     const novo = clamp(value, 1, attrMax);
@@ -344,7 +349,7 @@ function SheetEditor({
               {char.npc ? 'NPC · ' : ''}{estado} · Vit {char.vit}/{max}
             </span>
             <div className="row module-chips" style={{ marginTop: 6 }}>
-              {moduleChips(char, party).map((chip) => (
+              {moduleChips(char, party, custom).map((chip) => (
                 <span key={chip.key} className="chip module-chip">{chip.icon} {chip.text}</span>
               ))}
             </div>
@@ -371,7 +376,7 @@ function SheetEditor({
           <div className="grow">
             <h3 style={{ marginBottom: 2 }}>Módulos do cenário</h3>
             <span className="tiny muted">
-              {modulosAtivos.length} de {MODULES.length} ativos · ligue aquí só nesta ficha, ou na aba Mesa para valer no grupo todo
+              {modulosAtivos.length} de {modulosTodos.length} ativos · ligue aquí só nesta ficha, ou na aba Mesa para valer no grupo todo
             </span>
           </div>
           <div className="row" style={{ gap: 6 }}>
@@ -395,16 +400,17 @@ function SheetEditor({
         </div>
         {modulosAtivos.length > 0 && (
           <div className="row module-chips" style={{ marginTop: 8 }}>
-            {moduleChips(char, party).map((chip) => (
+            {moduleChips(char, party, custom).map((chip) => (
               <span key={chip.key} className="chip module-chip">{chip.icon} {chip.text}</span>
             ))}
           </div>
         )}
         {modulosAbertos && (
           <div className="module-quick-grid" id="module-quick-grid">
-            {MODULES.map((m) => {
-              const naFicha = isModuleOn(char, m.key);
-              const naMesa = party.modules?.[m.key] === true;
+            {modulosTodos.map((m) => {
+              const km = m.key as ModuleKey;
+              const naFicha = isModuleOn(char, km);
+              const naMesa = party.modules?.[km] === true;
               const on = naFicha || naMesa;
               return (
                 <button
@@ -415,9 +421,9 @@ function SheetEditor({
                   aria-checked={naFicha}
                   aria-label={`${naFicha ? 'Desligar' : 'Ligar'} módulo ${m.name} nesta ficha`}
                   title={`${m.name} — ${m.summary}`}
-                  onClick={() => toggleModule(m.key)}
+                  onClick={() => toggleModule(km)}
                 >
-                  <span className="module-n">{m.n}</span>
+                  <span className="module-n">{("n" in m && m.n) || "—"}</span>
                   <span className="quick-mod-ico" aria-hidden="true">{m.icon}</span>
                   <span className="quick-mod-text">
                     <span className="quick-mod-name">{m.name.split(':')[0]}</span>
@@ -951,14 +957,15 @@ function SheetEditor({
           </div>
           <div className="module-panels-grid">
             {modulosAtivos.map((m) => {
-              const naFicha = isModuleOn(char, m.key);
-              const naMesa = party.modules?.[m.key] === true;
+              const km = m.key as ModuleKey;
+              const naFicha = isModuleOn(char, km);
+              const naMesa = party.modules?.[km] === true;
               return (
                 <div key={m.key} id={`mod-${m.key}`} className="module on">
                   <div className="module-head">
                     <div className="grow">
                       <div className="module-title">
-                        <span className="module-n">{m.n}</span>
+                        <span className="module-n">{("n" in m && m.n) || "—"}</span>
                         <span className="module-ico">{m.icon}</span>
                         <strong>{m.name}</strong>
                         <span className={`pill ${naMesa && naFicha ? 'Ileso' : 'Ferido'}`}>
@@ -969,7 +976,7 @@ function SheetEditor({
                     </div>
                   </div>
                   <div className="module-body">
-                    <ModuleBody char={char} onChange={onChange} moduleKey={m.key} party={party} setParty={setParty} setNota={setNota} />
+                    <ModuleBody char={char} onChange={onChange} moduleKey={km} party={party} setParty={setParty} setNota={setNota} />
                     <ul className="module-rules">
                       {m.rules.map((r, i) => (
                         <li key={i}>{r}</li>

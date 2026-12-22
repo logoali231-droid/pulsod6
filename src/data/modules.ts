@@ -1,6 +1,8 @@
-import type { Character, ModuleKey, PartyState } from '../types';
+import type { Character, CustomModule, ModuleKey, PartyState } from '../types';
+import { cenarioDef } from '../data/rules';
+import type { CustomModuleValue } from '../types';
 
-export type { ModuleKey };
+export type { ModuleKey, CustomModule, CustomModuleDef } from '../types';
 
 export interface ModuleDef {
   key: ModuleKey;
@@ -16,14 +18,10 @@ export interface ModuleDef {
    * da mesa (PartyState) ou listas da ficha (implantes/elixires) — não têm
    * `value` aqui para o chip nunca mostrar número velho (auditoria #128).
    */
-  value?: {
-    label: string;
-    max: number;
-    hint: (c: Character) => string;
-  };
+  value?: CustomModuleValue;
 }
 
-export const MODULES: ModuleDef[] = [
+const MODULES_DATA: ModuleDef[] = [
   {
     key: 'magia',
     n: 1,
@@ -262,6 +260,8 @@ export const MODULES: ModuleDef[] = [
   },
 ];
 
+export const MODULES: ModuleDef[] = MODULES_DATA;
+
 export function moduleDef(key: ModuleKey): ModuleDef | undefined {
   return MODULES.find((m) => m.key === key);
 }
@@ -278,12 +278,36 @@ export function isModuleActive(
   return isModuleOn(c, key) || partyModules?.[key] === true;
 }
 
-/** Módulos ligados nesta ficha ou na mesa (vale para o grupo). */
+/** Módulos que o cenário do livro já liga na criação. */
+export function creationModulesFor(setting: string): Partial<Record<ModuleKey, boolean>> {
+  const cen = cenarioDef(setting);
+  const out: Partial<Record<ModuleKey, boolean>> = {};
+  if (cen) for (const k of cen.modulos) out[k] = true;
+  return out;
+}
+
+/**
+ * Módulos ativos nesta ficha ou na mesa. Os homebrew vêm como CustomModule
+ * e são chamados pela própria lista salva, porque a função não pode usar hooks.
+ * A tela passa a lista do hook useCustomModules (ver activeModulesForView).
+ */
 export function activeModulesFor(
   c: Character,
-  partyModules: Partial<Record<ModuleKey, boolean>> | undefined
-): ModuleDef[] {
-  return MODULES.filter((m) => isModuleActive(c, partyModules, m.key));
+  partyModules: Partial<Record<ModuleKey, boolean>> | undefined,
+  custom: CustomModule[] = []
+): (ModuleDef | CustomModule)[] {
+  const official = MODULES.filter((m) => isModuleActive(c, partyModules, m.key));
+  const ligadas = custom.filter((m) => (c.modules as Partial<Record<string, boolean>>)[m.key] === true);
+  return [...official, ...ligadas];
+}
+
+/** Versão com os módulos homebrew do hook (para componentes que já usam). */
+export function activeModulesForView(
+  c: Character,
+  partyModules: Partial<Record<ModuleKey, boolean>> | undefined,
+  custom: CustomModule[]
+): (ModuleDef | CustomModule)[] {
+  return activeModulesFor(c, partyModules, custom);
 }
 
 /**
@@ -302,10 +326,13 @@ export function activeModules(c: Character): ModuleDef[] {
 /** Chips curtos do cartão e do topo da ficha, com valores atuais da ficha e da mesa. */
 export function moduleChips(
   c: Character,
-  party?: PartyState
-): { key: ModuleKey; icon: string; text: string }[] {
-  return activeModulesFor(c, party?.modules).map((m) => {
-    let text = `${m.n}. ${m.name}`;
+  party?: PartyState,
+  custom: CustomModule[] = []
+): { key: string; icon: string; text: string }[] {
+  return activeModulesFor(c, party?.modules, custom).map((m) => {
+    const key = m.key as ModuleKey;
+    const icon = 'icon' in m ? m.icon : undefined;
+    let text = `${'n' in m && m.n ? `${m.n}. ` : ''}${m.name}`;
     if (m.key === 'sanidade') text = `Sanidade · Estresse ${c.estresse ?? 0}`;
     else if (m.key === 'cibernetica') text = `Cibernética · ${c.implantes?.length ?? 0} implante(s)`;
     else if (m.key === 'culinaria') text = `Culinária · ${c.elixires?.length ?? 0} elixir(es)`;
@@ -325,13 +352,13 @@ export function moduleChips(
       const tensao = Math.max(0, ...party.relogios.filter((r) => r.module === 'fluxo').map((r) => r.value));
       text = `Fluxo · Tensão ${tensao}/6`;
     } else if (m.key === 'sangue') {
-      text = `Magia de Sangue · Corrupção ${moduleValue(c, m.key)}/${m.value?.max ?? 5}`;
+      text = `Magia de Sangue · Corrupção ${moduleValue(c, key)}/${m.value?.max ?? 5}`;
     } else if (m.key === 'sobrevivencia') text = 'Sobrevivência · Estoque do grupo';
     else if (m.key === 'veiculos') text = 'Veículos · painel da mesa';
     else if (m.key === 'investigacao') text = 'Investigação · painel da mesa';
     else if (m.key === 'espionagem') text = 'Espionagem · painel da mesa';
-    else if (m.key === 'fluxo') text = 'Fluxo · painel da mesa';
-    else if (m.value) text = `${m.name} · ${m.value.label} ${moduleValue(c, m.key)}`;
-    return { key: m.key, icon: m.icon, text };
+    else if ('value' in m && m.value) text = `${m.name} · ${m.value.label} ${moduleValue(c, key)}`;
+    else text = `${m.icon || '🧩'} ${m.name}`;
+    return { key: m.key, icon: icon ?? '🧩', text };
   });
 }

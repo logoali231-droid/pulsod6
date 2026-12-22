@@ -11,9 +11,10 @@ import Compendium from './views/Compendium';
 import Dice from './views/Dice';
 import Session from './views/Session';
 import Mesa from './views/Mesa';
-import InstallApp from './components/InstallApp';
+import InstallApp from './components/InstallApp';import CustomModules from './views/CustomModules';
 import ErrorBoundary from './components/ErrorBoundary';
 import { applyTheme } from './lib/theme';
+import { useCustomModules } from './lib/customModules';
 import { defesa, iniciativa, skillPool, vitMax } from './lib/rules';
 
 export type Tab = 'fichas' | 'combate' | 'encontros' | 'compendio' | 'dados' | 'sessao' | 'mesa';
@@ -194,6 +195,8 @@ export default function App() {
   );
   const [narrator, setNarrator] = usePersistentState<boolean>('pulso.narrator', false);
   const [storageFull, setStorageFull] = useState(false);
+  const [customModules, setCustomModules] = useCustomModules();
+  const [showCustom, setShowCustom] = useState(false);
   const [corruptKeys, setCorruptKeys] = useState<string[]>(() => [...corruptSeen]);
 
   useEffect(() => {
@@ -273,6 +276,21 @@ export default function App() {
           </div>
         </header>
         <InstallApp />
+        <div className="row" style={{ marginBottom: 12 }}>
+          <button className="btn sm" onClick={() => setShowCustom(true)}>🧩 Criar módulo (homebrew)</button>
+          {customModules.length > 0 && (
+            <span className="tiny muted">
+              {customModules.length} módulo(s) personalizado(s) salvo(s) neste aparelho
+            </span>
+          )}
+        </div>
+        {showCustom && (
+          <CustomModules
+            chars={customModules}
+            setChars={setCustomModules}
+            onClose={() => setShowCustom(false)}
+          />
+        )}
         {storageFull && (
           <div className="storage-warn" role="alert">
             <span>

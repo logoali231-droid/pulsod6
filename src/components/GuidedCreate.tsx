@@ -24,6 +24,9 @@ import {
   vontade,
 } from '../lib/rules';
 import { clamp, uid } from '../lib/dice';
+import { creationModulesFor, MODULES, type ModuleDef } from '../data/modules';
+import type { CustomModule } from '../types';
+import { useCustomModules } from '../lib/customModules';
 
 const STEPS = ['Conceito', 'Atributos', 'Perícias', 'Traços', 'Kit', 'Revisão'];
 const SABER_AREAS = ['Ciências', 'Humanas', 'Técnica'];
@@ -154,9 +157,12 @@ export default function GuidedCreate({ onCreate, onCancel, entries = [] }: Props
       .map((e) => ({ nome: e.name, efeito: e.text })),
   ].filter((v, i, arr) => arr.findIndex((x) => x.nome.trim().toLowerCase() === v.nome.trim().toLowerCase()) === i);
   const [step, setStep] = useState(0);
-  const [char, setChar] = useState<Character>(() =>
-    newCharacter({ name: '', concept: '', vit: 9, wealth: RIQUEZA_PADRAO })
-  );
+  const [custom] = useCustomModules();
+  const modulosTodos: (ModuleDef | CustomModule)[] = [...MODULES, ...custom];
+  const [char, setChar] = useState<Character>(() => {
+    const c = newCharacter({ name: '', concept: '', vit: 9, wealth: RIQUEZA_PADRAO });
+    return { ...c, modules: creationModulesFor(c.setting) };
+  });
   const [advDraft, setAdvDraft] = useState('');
   const [disDraft, setDisDraft] = useState('');
   // Kit de Conceito (§12, passo 6)
@@ -390,6 +396,44 @@ export default function GuidedCreate({ onCreate, onCancel, entries = [] }: Props
                   .
                 </>
               )}
+            </div>
+
+            {/* Módulos da ficha: edita antes de criar. O cenário já liga alguns; mude aqui. */}
+            <div className="panel" style={{ marginTop: 14 }}>
+              <div className="row between" style={{ marginBottom: 6 }}>
+                <h3>Módulos desta ficha</h3>
+                <span className="tiny muted">
+                  O cenário já liga alguns. Mude aqui antes de criar — o que não ligar desaparece da ficha.
+                </span>
+              </div>
+              <div className="module-picker">
+                {modulosTodos.map((m) => {
+                  const km = m.key as ModuleKey;
+                  const checado: Partial<Record<ModuleKey, boolean>> = {}; void checado;
+                  const on = char.modules?.[km] ?? false;
+                  return (
+                    <button
+                      key={m.key}
+                      type="button"
+                      className={`quick-mod ${on ? 'on' : ''}`}
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={`${on ? 'Desligar' : 'Ligar'} ${m.name} nesta ficha`}
+                      onClick={() => patch({ modules: { ...char.modules, [km]: !on } })}
+                    >
+                      <span className="module-n">{("n" in m && m.n) || "—"}</span>
+                      <span className="quick-mod-ico" aria-hidden="true">{m.icon}</span>
+                      <span className="quick-mod-text">
+                        <span className="quick-mod-name">{m.name.split(':')[0]}</span>
+                      </span>
+                      <span className={`switch sm ${on ? 'on' : ''}`} aria-hidden="true"><span className="knob" /></span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="tiny muted" style={{ marginTop: 8, lineHeight: 1.6 }}>
+                Cibernética traz Implantes e Perda de Humanidade; Sobrevivência traz Estoque do grupo (Riqueza fica de lado); Sanidade traz Estresse; Laços traz pontos de vínculo; Magia traz Mística e Grimório; Magia de Sangue traz Corrupção; Base, Domínio e Veículos trazem os painéis do grupo; Investigação e Espionagem trazem pistas e o relógio de Alarme; Fluxo traz o relógio de Tensão.
+              </div>
             </div>
           </div>
         )}

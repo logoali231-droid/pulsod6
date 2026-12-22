@@ -3,7 +3,9 @@ import type { Character, PartyState } from '../types';
 import { usePersistentState } from '../lib/store';
 import { useTheme, THEMES } from '../lib/theme';
 import { clamp, uid } from '../lib/dice';
-import { MODULES, isModuleOn } from '../data/modules';
+import { MODULES, isModuleOn, type ModuleDef, type ModuleKey } from '../data/modules';
+import type { CustomModule } from '../types';
+import { useCustomModules } from '../lib/customModules';
 import { applyDamage, descanso, vitMax } from '../lib/rules';
 import { CLOCK_DEFAULT } from '../lib/paineis';
 import Chronicle, { migrateCronica, migrateLore, type CronicaEntry, type LoreEntry } from '../components/Chronicle';
@@ -18,6 +20,11 @@ interface Props {
 }
 
 const EXPORT_VERSION = 2;
+
+function modosDaMesa(): (ModuleDef | CustomModule)[] {
+  const [custom] = useCustomModules();
+  return [...MODULES, ...custom];
+}
 
 function diasDesde(ts: number | null): string {
   if (!ts) return 'nunca';
@@ -370,8 +377,9 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
           <span className="tiny muted">escolha de cenário: vale para todos (a ficha pode ligar os dela também)</span>
         </div>
         <div className="row" style={{ gap: 5, marginTop: 10, flexWrap: 'wrap' }}>
-          {MODULES.map((m) => {
-            const on = party.modules?.[m.key] === true;
+          {modosDaMesa().map((m) => {
+            const km = m.key as ModuleKey;
+            const on = party.modules?.[km] === true;
             return (
               <button
                 key={m.key}
@@ -379,16 +387,16 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
                 onClick={() =>
                   setParty((p) => {
                     const next = !on;
-                    const nomeRelogio = CLOCK_DEFAULT[m.key];
+                    const nomeRelogio = CLOCK_DEFAULT[km];
                     const relogios =
                       next && nomeRelogio && !p.relogios.some((r) => r.module === m.key)
-                        ? [...p.relogios, { id: uid('clk'), module: m.key, name: nomeRelogio, value: 0 }]
+                        ? [...p.relogios, { id: uid('clk'), module: km, name: nomeRelogio, value: 0 }]
                         : p.relogios;
-                    return { ...p, relogios, modules: { ...p.modules, [m.key]: next } };
+                    return { ...p, relogios, modules: { ...p.modules, [km]: next } };
                   })
                 }
               >
-                {m.icon} {m.n}. {m.name}
+                {m.icon} {("n" in m && m.n) || '—'}. {m.name}
               </button>
             );
           })}

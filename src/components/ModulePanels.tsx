@@ -4,6 +4,8 @@ import { clamp, rollPool, uid } from '../lib/dice';
 import type { PoolResult } from '../lib/dice';
 import { BASE_ATIVOS, DOMINIO_ACOES, DOMINIO_ATIVOS, ZONAS, baseAtivoTeto } from '../lib/paineis';
 import { applyDamage, penalidades, skillPool, somaPenalidades, vitMax } from '../lib/rules';
+import type { CustomModule } from '../types';
+import { useCustomModules } from '../lib/customModules';
 
 interface Props {
   char: Character;
@@ -19,7 +21,10 @@ interface Props {
  * O que é do personagem (elixires, corrupção, poderes, doença) fica na ficha.
  */
 export default function ModulePanels({ char, moduleKey, onChange, party, setParty }: Props) {
+  const [custom] = useCustomModules();
+  const customDef = custom.find((m) => m.key === moduleKey);
   const patchParty = (p: Partial<PartyState>) => setParty((prev) => ({ ...prev, ...p }));
+  
   switch (moduleKey) {
     case 'base':
       return <BasePanel char={char} onChange={onChange} party={party} patchParty={patchParty} />;
@@ -59,7 +64,12 @@ export default function ModulePanels({ char, moduleKey, onChange, party, setPart
     case 'poderes':
       return <PoderesPanel char={char} onChange={onChange} />;
     default:
-      return null;
+      if (customDef) return (
+        <CustomModulePanel def={customDef} char={char} onChange={onChange} party={party} setParty={setParty} />
+      );
+      return customDef ? (
+        <CustomModulePanel def={customDef} char={char} onChange={onChange} party={party} setParty={setParty} />
+      ) : null;
   }
 }
 
@@ -97,6 +107,68 @@ function RollOut({ r, dif }: { r: PoolResult; dif: number }) {
       {r.critFail ? 'falha crítica!' : exc >= 0 ? `sucesso${exc > 0 ? ` com ${exc} excedente(s)` : ''}` : 'falha'}
       {r.minimo && ' (Regra do Mínimo: só o 6 conta)'}
       {r.autoSuccesses > 0 && ` · ${r.autoSuccesses} automático(s)`}
+    </div>
+  );
+}
+
+
+function CustomModulePanel({
+  def,
+  char,
+  onChange,
+  party,
+  setParty,
+}: {
+  def: CustomModule;
+  char: Character;
+  onChange: (p: Partial<Character>) => void;
+  party: PartyState;
+  setParty: React.Dispatch<React.SetStateAction<PartyState>>;
+}) {
+  // O módulo é do personagem. O party/setParty ficam disponíveis para o
+  // mestre estender o módulo com estado de mesa depois.
+  void party;
+  void setParty;
+  const valor = char.moduleValues?.[def.key as ModuleKey] ?? 0;
+  const max = def.value?.max ?? 5;
+  const hint = typeof def.value?.hint === 'function'
+    ? def.value.hint(char)
+    : def.value?.hint ??
+        "valor guardado na ficha (sugestão).";
+
+  function setVal(v: number) {
+    onChange({
+      moduleValues: { ...char.moduleValues, [def.key as string]: v },
+    });
+  }
+
+  return (
+    <div className="module-panel">
+      <div className="tiny muted" style={{ marginBottom: 6, lineHeight: 1.6 }}>{def.summary}</div>
+      {def.value && (
+        <div className="sub-row" style={{ marginTop: 6 }}>
+          <div>
+            <div className="small">{def.value.label} de {char.name}</div>
+            <div className="tiny muted">
+              {hint || 'valor guardado na ficha'}{' '}
+              {valor === 0 ? '· ainda sem valor' : ''}
+            </div>
+          </div>
+          <div className="row" style={{ gap: 5 }}>
+            <div className="stepper">
+              <button onClick={() => setVal(clamp(valor - 1, 0, max))}>−</button>
+              <span className="val">{valor}/{max}</span>
+              <button onClick={() => setVal(clamp(valor + 1, 0, max))}>+</button>
+            </div>
+            <button className="btn sm" onClick={() => setVal(0)}>Zerar</button>
+          </div>
+        </div>
+      )}
+      <ul className="module-rules" style={{ marginTop: 8 }}>
+        {def.rules.map((r, i) => (
+          <li key={i}>{r}</li>
+        ))}
+      </ul>
     </div>
   );
 }

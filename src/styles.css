@@ -254,6 +254,33 @@ button { touch-action: manipulation; }
 .module-rules { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; font-size: 14px; color: var(--muted); }
 .module-rules li { line-height: 1.45; }
 
+/* ---------- ficha: módulo personalizado (estilo da ficha em PDF) ---------- */
+.cm-kicker {
+  font-size: 11.5px; letter-spacing: 1.6px; text-transform: uppercase;
+  color: var(--muted); margin-bottom: 6px;
+}
+.cm-title {
+  font-size: 14px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase;
+}
+.cm-sheet {
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+  background: #171124;
+}
+.cm-val-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #150f24;
+}
+.cm-val-row .cm-title { color: var(--accent); }
+.cm-guide {
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  background: #171124; margin-bottom: 14px;
+}
+.cm-guide ol {
+  margin: 0 0 10px; padding-left: 20px; display: flex; flex-direction: column; gap: 5px;
+  font-size: 14px; color: var(--muted); line-height: 1.5;
+}
+.cm-guide strong { color: #e9e2f5; }
+
 .switch {
   flex: 0 0 auto; width: 58px; height: 32px; padding: 3px; border-radius: 999px;
   background: #150f24; border: 1px solid var(--line); display: flex; align-items: center;
@@ -622,7 +649,10 @@ table.table td { padding: 9px 9px; border-bottom: 1px solid rgba(54, 43, 77, 0.5
 @media print {
   body { background: #fff !important; color: #000 !important; }
   .sidebar, .mobile-nav, .mobile-head, .install-banner, .install-float, .storage-warn, .view-head .row, .btn, .switch, .module-quick,
-  .module-chips, .board, .wizard-steps, .chron-form, .chron-actions, .guia-narrador { display: none !important; }
+  .module-chips, .board, .wizard-steps, .chron-form, .chron-actions, .guia-narrador,
+  .module-creator-bar, .modal-backdrop, .stepper button { display: none !important; }
+  .cm-sheet, .cm-val-row, .cm-guide { background: #fff !important; border-color: #999 !important; }
+  .cm-title, .cm-val-row .cm-title { color: #000 !important; }
   .main { padding: 0 !important; }
   .panel, .stat, .module, .combatant {
     background: #fff !important; color: #000 !important; border: 1px solid #999 !important;

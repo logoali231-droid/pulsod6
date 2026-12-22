@@ -7,7 +7,7 @@ import { MODULES, activeModulesFor, isModuleOn, moduleChips, moduleValue } from 
 import type { ModuleDef } from '../data/modules';
 import type { ModuleKey } from '../data/modules';
 import type { CustomModule } from '../types';
-import { useCustomModules } from '../lib/customModules';
+import { moduleBadge, useCustomModules } from '../lib/customModules';
 import { MARKET, comprar, investir, riquezaEfetiva, vender } from '../data/market';
 import type { MarketItem } from '../data/market';
 import { clamp, rollPool, uid } from '../lib/dice';
@@ -423,7 +423,7 @@ function SheetEditor({
                   title={`${m.name} — ${m.summary}`}
                   onClick={() => toggleModule(km)}
                 >
-                  <span className="module-n">{("n" in m && m.n) || "—"}</span>
+                  <span className="module-n">{moduleBadge(m)}</span>
                   <span className="quick-mod-ico" aria-hidden="true">{m.icon}</span>
                   <span className="quick-mod-text">
                     <span className="quick-mod-name">{m.name.split(':')[0]}</span>
@@ -965,7 +965,7 @@ function SheetEditor({
                   <div className="module-head">
                     <div className="grow">
                       <div className="module-title">
-                        <span className="module-n">{("n" in m && m.n) || "—"}</span>
+                        <span className="module-n">{moduleBadge(m)}</span>
                         <span className="module-ico">{m.icon}</span>
                         <strong>{m.name}</strong>
                         <span className={`pill ${naMesa && naFicha ? 'Ileso' : 'Ferido'}`}>
@@ -977,11 +977,13 @@ function SheetEditor({
                   </div>
                   <div className="module-body">
                     <ModuleBody char={char} onChange={onChange} moduleKey={km} party={party} setParty={setParty} setNota={setNota} />
-                    <ul className="module-rules">
-                      {m.rules.map((r, i) => (
-                        <li key={i}>{r}</li>
-                      ))}
-                    </ul>
+                    {!m.key.startsWith('custom:') && (
+                      <ol className="module-rules">
+                        {m.rules.map((r, i) => (
+                          <li key={i}>{r}</li>
+                        ))}
+                      </ol>
+                    )}
                   </div>
                 </div>
               );

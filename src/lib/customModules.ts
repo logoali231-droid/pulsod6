@@ -51,6 +51,11 @@ export function normalizedCustomKey(name: string): string {
   return `custom:${slug || 'modulo'}`;
 }
 
+/** Número do módulo oficial; módulo homebrew usa o selo "HB". */
+export function moduleBadge(m: object): string {
+  return 'n' in m && m.n ? String((m as { n?: string | number }).n) : 'HB';
+}
+
 export function useCustomModules() {
   return usePersistentState<CustomModule[]>(CUSTOM_MODULES_KEY, [], sanitizarCustomModules);
 }

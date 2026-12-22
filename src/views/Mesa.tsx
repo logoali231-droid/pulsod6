@@ -5,7 +5,7 @@ import { useTheme, THEMES } from '../lib/theme';
 import { clamp, uid } from '../lib/dice';
 import { MODULES, isModuleOn, type ModuleDef, type ModuleKey } from '../data/modules';
 import type { CustomModule } from '../types';
-import { useCustomModules } from '../lib/customModules';
+import { moduleBadge, useCustomModules } from '../lib/customModules';
 import { applyDamage, descanso, vitMax } from '../lib/rules';
 import { CLOCK_DEFAULT } from '../lib/paineis';
 import Chronicle, { migrateCronica, migrateLore, type CronicaEntry, type LoreEntry } from '../components/Chronicle';
@@ -396,7 +396,7 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
                   })
                 }
               >
-                {m.icon} {("n" in m && m.n) || '—'}. {m.name}
+                {m.icon} {moduleBadge(m)}. {m.name}
               </button>
             );
           })}

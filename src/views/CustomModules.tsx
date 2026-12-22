@@ -7,6 +7,7 @@ import { MODULES } from '../data/modules';
 interface Props {
   chars: CustomModule[];
   setChars: React.Dispatch<React.SetStateAction<CustomModule[]>>;
+  onDelete?: (key: string) => void;
   onClose: () => void;
 }
 
@@ -28,7 +29,24 @@ const vazio = (): Form => ({
   valueMax: 5,
 });
 
-export default function CustomModules({ chars, setChars, onClose }: Props) {
+/** Exemplo no estilo da ficha: Magia e Oculto / Mística. */
+const EXEMPLO: Form = {
+  name: 'Magia e Oculto',
+  summary: 'Módulo arcano: rituais gastam Mística e podem sair de controle.',
+  rulesText: [
+    'Mística (0–5) é a reserva de dados para rituais.',
+    'Ritual: gaste 1 Mística e role Mente + Saber contra a Dif do ritual.',
+    'Sucesso: o ritual funciona; 3+ excedentes dão um detalhe extra.',
+    'Falha: a Mística não é gasta, mas o narrador marca uma complicação.',
+    'Falha crítica: perde 1 Mística e ganha 1 Estresse.',
+    'Descanso longo: recupera 1 Mística.',
+  ].join('\n'),
+  hasValue: true,
+  valueLabel: 'Mística',
+  valueMax: 5,
+};
+
+export default function CustomModules({ chars, setChars, onDelete, onClose }: Props) {
   const [form, setForm] = useState<Form>(vazio);
   const [editando, setEditando] = useState<string | null>(null);
   const [erro, setErro] = useState('');
@@ -71,7 +89,7 @@ export default function CustomModules({ chars, setChars, onClose }: Props) {
           ? {
               label: form.valueLabel.trim(),
               max: Math.max(1, Math.floor(form.valueMax || 1)),
-              hint: undefined as unknown as CustomModule['value'] extends { hint: infer H } ? H : never,
+              hint: undefined,
           }
           : undefined,
     };
@@ -98,6 +116,7 @@ export default function CustomModules({ chars, setChars, onClose }: Props) {
   function apagar(m: CustomModule) {
     if (!confirm(`Apagar “${m.name}”? Ele sai dos módulos disponíveis e das fichas que o ligaram.`)) return;
     setChars((prev) => prev.filter((x) => x.key !== m.key));
+    onDelete?.(m.key);
     if (editando === m.key) {
       setEditando(null);
       setForm(vazio());
@@ -125,6 +144,25 @@ export default function CustomModules({ chars, setChars, onClose }: Props) {
           </button>
           <button className={editando ? 'active' : ''} onClick={() => { if (chars[0]) editar(chars[0]); }}>
             Editar
+          </button>
+        </div>
+
+        <div className="cm-guide">
+          <div className="cm-kicker">COMO CRIAR UM MÓDULO</div>
+          <ol>
+            <li>Dê um <strong>nome</strong> curto. Ex.: Clima e Viagem.</li>
+            <li>Escreva um <strong>resumo</strong> em uma linha: o que o módulo muda na mesa.</li>
+            <li>Escreva as <strong>regras</strong>, uma por linha. Cada linha vira um item numerado na ficha.</li>
+            <li>Se o módulo tem um número (nível, pistas, estoque), marque <strong>valor na ficha</strong> e dê o rótulo e o máximo.</li>
+            <li>Clique em <strong>Criar módulo</strong>. Ele aparece na criação de ficha e na aba Mesa.</li>
+            <li>Ligue o módulo na ficha ou na Mesa. Para remover, clique em <strong>Apagar</strong> na lista de módulos salvos.</li>
+          </ol>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => { setEditando(null); setForm(EXEMPLO); setErro(''); }}
+          >
+            Usar exemplo
           </button>
         </div>
 

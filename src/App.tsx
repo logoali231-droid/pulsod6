@@ -276,7 +276,7 @@ export default function App() {
           </div>
         </header>
         <InstallApp />
-        <div className="row" style={{ marginBottom: 12 }}>
+        <div className="row module-creator-bar" style={{ marginBottom: 12 }}>
           <button className="btn sm" onClick={() => setShowCustom(true)}>🧩 Criar módulo (homebrew)</button>
           {customModules.length > 0 && (
             <span className="tiny muted">
@@ -288,6 +288,26 @@ export default function App() {
           <CustomModules
             chars={customModules}
             setChars={setCustomModules}
+            onDelete={(key) => {
+              setParty((p) => {
+                const modules = { ...(p.modules as Record<string, boolean> | undefined) };
+                delete modules[key];
+                return { ...p, modules: modules as typeof p.modules };
+              });
+              setChars((prev) =>
+                prev.map((c) => {
+                  const modules = { ...(c.modules as Record<string, boolean> | undefined) };
+                  const moduleValues = { ...(c.moduleValues as Record<string, number> | undefined) };
+                  delete modules[key];
+                  delete moduleValues[key];
+                  return {
+                    ...c,
+                    modules: modules as typeof c.modules,
+                    moduleValues: moduleValues as typeof c.moduleValues,
+                  };
+                })
+              );
+            }}
             onClose={() => setShowCustom(false)}
           />
         )}

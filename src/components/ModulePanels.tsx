@@ -64,11 +64,8 @@ export default function ModulePanels({ char, moduleKey, onChange, party, setPart
     case 'poderes':
       return <PoderesPanel char={char} onChange={onChange} />;
     default:
-      if (customDef) return (
-        <CustomModulePanel def={customDef} char={char} onChange={onChange} party={party} setParty={setParty} />
-      );
       return customDef ? (
-        <CustomModulePanel def={customDef} char={char} onChange={onChange} party={party} setParty={setParty} />
+        <CustomModulePanel def={customDef} char={char} onChange={onChange} />
       ) : null;
   }
 }
@@ -116,25 +113,14 @@ function CustomModulePanel({
   def,
   char,
   onChange,
-  party,
-  setParty,
 }: {
   def: CustomModule;
   char: Character;
   onChange: (p: Partial<Character>) => void;
-  party: PartyState;
-  setParty: React.Dispatch<React.SetStateAction<PartyState>>;
 }) {
-  // O módulo é do personagem. O party/setParty ficam disponíveis para o
-  // mestre estender o módulo com estado de mesa depois.
-  void party;
-  void setParty;
   const valor = char.moduleValues?.[def.key as ModuleKey] ?? 0;
   const max = def.value?.max ?? 5;
-  const hint = typeof def.value?.hint === 'function'
-    ? def.value.hint(char)
-    : def.value?.hint ??
-        "valor guardado na ficha (sugestão).";
+  const hint = typeof def.value?.hint === 'function' ? def.value.hint(char) : def.value?.hint;
 
   function setVal(v: number) {
     onChange({
@@ -143,15 +129,17 @@ function CustomModulePanel({
   }
 
   return (
-    <div className="module-panel">
-      <div className="tiny muted" style={{ marginBottom: 6, lineHeight: 1.6 }}>{def.summary}</div>
-      {def.value && (
-        <div className="sub-row" style={{ marginTop: 6 }}>
-          <div>
-            <div className="small">{def.value.label} de {char.name}</div>
+    <div className="cm-sheet">
+      <div className="cm-kicker">MÓDULO PERSONALIZADO</div>
+      {def.value ? (
+        <div className="cm-val-row">
+          <div className="grow">
+            <div className="cm-title">
+              {def.value.label.toUpperCase()} · {def.name.toUpperCase()}
+            </div>
             <div className="tiny muted">
-              {hint || 'valor guardado na ficha'}{' '}
-              {valor === 0 ? '· ainda sem valor' : ''}
+              {hint || `Valor de ${char.name} (0–${max})`}
+              {valor === 0 ? ' · ainda sem valor' : ''}
             </div>
           </div>
           <div className="row" style={{ gap: 5 }}>
@@ -163,12 +151,9 @@ function CustomModulePanel({
             <button className="btn sm" onClick={() => setVal(0)}>Zerar</button>
           </div>
         </div>
+      ) : (
+        <div className="cm-title">{def.name.toUpperCase()}</div>
       )}
-      <ul className="module-rules" style={{ marginTop: 8 }}>
-        {def.rules.map((r, i) => (
-          <li key={i}>{r}</li>
-        ))}
-      </ul>
     </div>
   );
 }

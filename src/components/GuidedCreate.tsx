@@ -26,7 +26,7 @@ import {
 import { clamp, uid } from '../lib/dice';
 import { creationModulesFor, MODULES, type ModuleDef } from '../data/modules';
 import type { CustomModule } from '../types';
-import { useCustomModules } from '../lib/customModules';
+import { moduleBadge, useCustomModules } from '../lib/customModules';
 
 const STEPS = ['Conceito', 'Atributos', 'Perícias', 'Traços', 'Kit', 'Revisão'];
 const SABER_AREAS = ['Ciências', 'Humanas', 'Técnica'];
@@ -421,7 +421,7 @@ export default function GuidedCreate({ onCreate, onCancel, entries = [] }: Props
                       aria-label={`${on ? 'Desligar' : 'Ligar'} ${m.name} nesta ficha`}
                       onClick={() => patch({ modules: { ...char.modules, [km]: !on } })}
                     >
-                      <span className="module-n">{("n" in m && m.n) || "—"}</span>
+                      <span className="module-n">{moduleBadge(m)}</span>
                       <span className="quick-mod-ico" aria-hidden="true">{m.icon}</span>
                       <span className="quick-mod-text">
                         <span className="quick-mod-name">{m.name.split(':')[0]}</span>

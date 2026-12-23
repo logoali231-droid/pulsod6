@@ -123,6 +123,7 @@ function migrateEnemy(raw: Enemy): Enemy {
     reducao: Math.max(0, num(raw.reducao, 0)),
     especialidade: raw.especialidade ?? '',
     desc: raw.desc ?? '',
+    magias: Array.isArray(raw.magias) ? raw.magias.filter((x): x is string => typeof x === 'string') : [],
   };
 }
 
@@ -484,6 +485,7 @@ function combatFromEncounter(enc: Encounter): Combat {
       `Ameaça ${en.ameaca}`,
     ];
     if (en.especialidade) partes.push(`Especialidade: ${en.especialidade}`);
+    if (en.magias?.length) partes.push(`Magias: ${en.magias.join(', ')}`);
     if (tricks.length) partes.push(`Truques: ${tricks.join('; ')}`);
     if (en.weakness) partes.push(`Fraqueza: ${en.weakness}`);
     return {
@@ -498,6 +500,8 @@ function combatFromEncounter(enc: Encounter): Combat {
       ameaca: en.ameaca,
       reducao: Math.max(0, en.reducao ?? 0),
       conditions: [],
+      conditionTimers: {},
+      magias: en.magias ?? [],
       isPC: false,
       info: partes.filter(Boolean).join(' · '),
       zona: 'Perto',

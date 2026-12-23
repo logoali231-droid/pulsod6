@@ -50,6 +50,7 @@ function normalizeEnemy(raw: Enemy): Enemy {
     reducao: clamp(Math.floor(r.reducao ?? 0), 0, 6),
     especialidade: r.especialidade ?? '',
     desc: r.desc ?? '',
+    magias: Array.isArray(r.magias) ? r.magias.filter((x): x is string => typeof x === 'string') : [],
   };
 }
 
@@ -236,7 +237,7 @@ export default function Encounters({ encounters, setEncounters, chars, entries, 
         </div>
         {quickEnemy && (
           <div style={{ marginTop: 12 }}>
-            <EnemyCard enemy={quickEnemy} onChange={(patch) => setQuickEnemy(normalizeEnemy({ ...quickEnemy, ...patch }))} />
+            <EnemyCard enemy={quickEnemy} entries={entries} onChange={(patch) => setQuickEnemy(normalizeEnemy({ ...quickEnemy, ...patch }))} />
             <CompendiumPeek entries={entries} enemy={quickEnemy} />
           </div>
         )}
@@ -300,6 +301,7 @@ export default function Encounters({ encounters, setEncounters, chars, entries, 
                           <EnemyCard
                             key={en.id}
                             enemy={en}
+                            entries={entries}
                             onChange={(patch) => updateEnemy(enc, en.id, patch)}
                             onRemove={() => update(enc.id, { enemies: enc.enemies.filter((x) => x.id !== en.id) })}
                             onDuplicate={() => update(enc.id, { enemies: [...enc.enemies, { ...en, id: uid('enemy') }] })}
@@ -368,9 +370,10 @@ export default function Encounters({ encounters, setEncounters, chars, entries, 
 }
 
 function EnemyCard({
-  enemy, onChange, onRemove, onDuplicate,
+  enemy, entries, onChange, onRemove, onDuplicate,
 }: {
   enemy: Enemy;
+  entries?: CompendiumEntry[];
   onChange: (patch: Partial<Enemy>) => void;
   onRemove?: () => void;
   onDuplicate?: () => void;
@@ -404,6 +407,7 @@ function EnemyCard({
         <br />
         Fraqueza: {en.weakness ? `${en.weakness} (descoberta = +1 dado para os PCs)` : 'nenhuma (opcional)'}
         {en.especialidade && <><br />Especialidade: {en.especialidade} (+1 dado nessa área)</>}
+        {(en.magias ?? []).length > 0 && <><br />Magias: {(en.magias ?? []).join(' · ')}</>}
         {en.desc && <><br /><span className="muted">{en.desc}</span></>}
       </div>
       <div className="grid g3" style={{ gap: 6, marginTop: 8 }}>
@@ -449,6 +453,30 @@ function EnemyCard({
           {tem(AJUSTE_SOZINHO) ? '✓ ' : ''}Sozinho (+1 Vit/+1 Def)
         </button>
       </div>
+      {entries && entries.some((e) => e.category === 'Magia') && (
+        <div style={{ marginTop: 8 }}>
+          <span className="tiny muted">Magias conhecidas (aparecem no painel de magia do combate):</span>
+          <div className="row" style={{ gap: 5, flexWrap: 'wrap', marginTop: 4 }}>
+            {entries.filter((e) => e.category === 'Magia').map((m) => {
+              const on = (en.magias ?? []).includes(m.name);
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`chip ${on ? 'active' : ''}`}
+                  onClick={() =>
+                    onChange({
+                      magias: on ? (en.magias ?? []).filter((x) => x !== m.name) : [...(en.magias ?? []), m.name],
+                    })
+                  }
+                >
+                  {on ? '✓ ' : ''}{m.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

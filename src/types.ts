@@ -285,6 +285,8 @@ export interface Enemy {
   reducao: number;
   especialidade: string;
   desc: string;
+  /** Nomes das magias do compêndio que este inimigo conhece. */
+  magias?: string[];
 }
 
 export interface Encounter {
@@ -316,6 +318,8 @@ export interface Combatant {
   conditions: string[];
   /** Rodadas restantes de cada condição (ausente = até remover). */
   conditionTimers?: Record<string, number>;
+  /** Magias conhecidas (inimigos configurados no encontro). */
+  magias?: string[];
   isPC: boolean;
   characterId?: string;
   info: string;

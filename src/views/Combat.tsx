@@ -70,6 +70,7 @@ function normalizeCombatant(raw: Combatant): Combatant {
     reducao: clamp(Math.floor(r.reducao ?? 0), 0, 8),
     conditions,
     conditionTimers,
+    magias: Array.isArray(r.magias) ? r.magias.filter((x): x is string => typeof x === 'string') : [],
     isPC: !!r.isPC,
     info: r.info ?? '',
     zona: ZONAS.includes(r.zona ?? '') ? (r.zona as string) : 'Perto',
@@ -1147,6 +1148,28 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
                     </select>
                   </label>
                 </div>
+                {conjurador && (conjurador.magias ?? []).length > 0 && (
+                  <div className="row" style={{ gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+                    <span className="tiny muted">Magias de {conjurador.name}:</span>
+                    {(conjurador.magias ?? []).map((nome) => {
+                      const e = magias.find((m) => m.name.toLowerCase() === nome.toLowerCase());
+                      if (!e) return null;
+                      return (
+                        <button
+                          key={nome}
+                          type="button"
+                          className={`chip ${magia?.id === e.id ? 'active' : ''}`}
+                          onClick={() => {
+                            setMagiaId(e.id);
+                            setMagiaBusca('');
+                          }}
+                        >
+                          {e.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 {magia && magiaInfo && (
                   <div className="stat" style={{ margin: '8px 0' }}>
                     <div className="k">{magia.name} · Sucessos {magiaInfo.cost} · {magiaInfo.type}</div>

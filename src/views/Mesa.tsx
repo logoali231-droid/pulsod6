@@ -63,6 +63,35 @@ function coletarTudo(): Record<string, unknown> {
   return data;
 }
 
+/** Resumo do que está salvo neste aparelho (para o cartão de backup). */
+function resumoLocal() {
+  const lerLista = (key: string): unknown[] => {
+    try {
+      const v = JSON.parse(localStorage.getItem(key) ?? '[]');
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  };
+  const comp = lerLista('pulso.compendium.v1') as { custom?: boolean }[];
+  let bytes = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('pulso.') && !k.endsWith('.corrompido')) bytes += (localStorage.getItem(k)?.length ?? 0) * 2;
+    }
+  } catch {
+    /* storage bloqueado */
+  }
+  return {
+    fichas: lerLista('pulso.characters.v1').length,
+    encontros: lerLista('pulso.encounters.v1').length,
+    homebrew: comp.filter((e) => e && e.custom).length,
+    modulos: lerLista('pulso.customModules.v1').length,
+    kb: Math.max(1, Math.round(bytes / 1024)),
+  };
+}
+
 /** Valida um backup antes de tocar em qualquer coisa (#142/#149). */
 function validarBackup(parsed: unknown): { data: Record<string, unknown>; resumo: string } {
   if (!parsed || typeof parsed !== 'object') throw new Error('arquivo não é um objeto JSON');
@@ -86,11 +115,34 @@ function validarBackup(parsed: unknown): { data: Record<string, unknown>; resumo
   const party = data['pulso.party.v1'];
   if (party !== undefined && (typeof party !== 'object' || party === null || Array.isArray(party)))
     throw new Error('estado da mesa inválido');
+  const modulos = data['pulso.customModules.v1'];
+  if (modulos !== undefined) {
+    if (!Array.isArray(modulos)) throw new Error('lista de módulos personalizados inválida');
+    for (const m of modulos as Record<string, unknown>[]) {
+      if (!m || typeof m !== 'object' || typeof m.key !== 'string' || typeof m.name !== 'string' || !Array.isArray(m.rules))
+        throw new Error('módulo personalizado inválido dentro do backup');
+    }
+  }
+  const compendio = data['pulso.compendium.v1'];
+  if (compendio !== undefined && !Array.isArray(compendio)) throw new Error('compêndio inválido');
+  if (Array.isArray(compendio)) {
+    for (const e of compendio as Record<string, unknown>[]) {
+      if (!e || typeof e !== 'object' || typeof e.id !== 'string' || typeof e.name !== 'string' || typeof e.category !== 'string')
+        throw new Error('entrada de compêndio inválida dentro do backup');
+    }
+  }
+  const encontros = data['pulso.encounters.v1'];
+  if (encontros !== undefined && !Array.isArray(encontros)) throw new Error('lista de encontros inválida');
   const resumo =
     `versão ${version}` +
     (typeof p.exportadoEm === 'string' ? `, exportado em ${new Date(p.exportadoEm).toLocaleString('pt-BR')}` : '') +
     ` · ${chaves.length} bloco(s)` +
-    (Array.isArray(fichas) ? ` · ${(fichas as unknown[]).length} ficha(s): ${(fichas as { name: string }[]).map((f) => f.name).join(', ')}` : '');
+    (Array.isArray(fichas) ? ` · ${(fichas as unknown[]).length} ficha(s): ${(fichas as { name: string }[]).map((f) => f.name).join(', ')}` : '') +
+    (Array.isArray(encontros) ? ` · ${encontros.length} encontro(s)` : '') +
+    (Array.isArray(modulos) ? ` · ${modulos.length} módulo(s) personalizado(s)` : '') +
+    (Array.isArray(compendio)
+      ? ` · ${(compendio as { custom?: boolean }[]).filter((e) => e.custom).length} homebrew no compêndio`
+      : '');
   return { data, resumo };
 }
 
@@ -124,7 +176,35 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
     );
     baixar(`pulso-d6-backup-${carimbo()}.json`, corpo);
     setLastBackup(Date.now());
-    setAviso('Backup baixado. Guarde o arquivo fora do navegador.');
+    const r = resumoLocal();
+    setAviso(
+      `Backup baixado (~${r.kb} kB): ${r.fichas} ficha(s), ${r.encontros} encontro(s), ${r.homebrew} homebrew, ${r.modulos} módulo(s) personalizado(s). Guarde o arquivo fora do navegador.`
+    );
+  }
+
+  /** Exporta só o conteúdo criado pelo mestre (módulos personalizados + homebrew do compêndio). */
+  function exportHomebrew() {
+    const ler = (key: string): unknown => {
+      try {
+        return JSON.parse(localStorage.getItem(key) ?? '[]');
+      } catch {
+        return [];
+      }
+    };
+    const modulos = Array.isArray(ler('pulso.customModules.v1')) ? ler('pulso.customModules.v1') : [];
+    const comp = ler('pulso.compendium.v1');
+    const homebrew = Array.isArray(comp) ? (comp as { custom?: boolean }[]).filter((e) => e && e.custom) : [];
+    if (!(modulos as unknown[]).length && !homebrew.length) {
+      setAviso('Não há módulos personalizados nem homebrew no compêndio para exportar.');
+      return;
+    }
+    const corpo = JSON.stringify(
+      { app: 'Pulso d6', tipo: 'homebrew', version: 1, exportadoEm: new Date().toISOString(), modulos, compendio: homebrew },
+      null,
+      2
+    );
+    baixar(`pulso-d6-homebrew-${carimbo()}.json`, corpo);
+    setAviso(`Homebrew exportado: ${(modulos as unknown[]).length} módulo(s) e ${homebrew.length} entrada(s) do compêndio.`);
   }
 
   function exportOne() {
@@ -141,7 +221,55 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
 
   async function importAll(file: File) {
     try {
-      const parsed = JSON.parse(await file.text()) as { tipo?: unknown; ficha?: unknown };
+      const parsed = JSON.parse(await file.text()) as {
+        tipo?: unknown;
+        ficha?: unknown;
+        modulos?: unknown;
+        compendio?: unknown;
+      };
+      // Homebrew: entra ao lado do que já existe, sem apagar nada.
+      if (parsed.tipo === 'homebrew') {
+        const mods = Array.isArray(parsed.modulos) ? (parsed.modulos as Record<string, unknown>[]) : [];
+        for (const m of mods) {
+          if (!m || typeof m !== 'object' || typeof m.key !== 'string' || typeof m.name !== 'string' || !Array.isArray(m.rules))
+            throw new Error('módulo personalizado inválido no arquivo');
+        }
+        const comp = Array.isArray(parsed.compendio) ? (parsed.compendio as Record<string, unknown>[]) : [];
+        for (const e of comp) {
+          if (!e || typeof e !== 'object' || typeof e.id !== 'string' || typeof e.name !== 'string' || typeof e.category !== 'string')
+            throw new Error('entrada de compêndio inválida no arquivo');
+        }
+        if (!mods.length && !comp.length) throw new Error('arquivo sem módulos nem homebrew');
+        const atualMods = (() => {
+          try {
+            const v = JSON.parse(localStorage.getItem('pulso.customModules.v1') ?? '[]');
+            return Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
+          } catch {
+            return [];
+          }
+        })();
+        const chaves = new Set(atualMods.map((m) => String(m.key)));
+        const novosMods = mods.filter((m) => !chaves.has(String(m.key)));
+        let atualComp: Record<string, unknown>[] = [];
+        try {
+          const v = JSON.parse(localStorage.getItem('pulso.compendium.v1') ?? '[]');
+          if (Array.isArray(v)) atualComp = v as Record<string, unknown>[];
+        } catch {
+          atualComp = [];
+        }
+        const idsAtuais = new Set(atualComp.map((e) => String(e.id)));
+        const compAtualizado = [...comp.filter((e) => !idsAtuais.has(String(e.id))), ...atualComp];
+        if (
+          !confirm(
+            `Importar homebrew?\n\n${novosMods.length} módulo(s) novo(s)${mods.length - novosMods.length ? ` (${mods.length - novosMods.length} já existiam)` : ''} · ${comp.length} entrada(s) do compêndio.\n\nNada existente é apagado.`
+          )
+        )
+          return;
+        localStorage.setItem('pulso.customModules.v1', JSON.stringify([...novosMods, ...atualMods]));
+        localStorage.setItem('pulso.compendium.v1', JSON.stringify(compAtualizado));
+        location.reload();
+        return;
+      }
       // Ficha única: entra ao lado das atuais, sem apagar nada.
       if (parsed.tipo === 'ficha') {
         const f = parsed.ficha as Character | undefined;
@@ -321,12 +449,18 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
             Tudo vive no localStorage deste navegador. Limpar os dados do site apaga a campanha.
             {backupVelho && ' Baixe um backup: faz mais de uma semana.'}
           </div>
+          <div className="tiny muted" style={{ marginBottom: 10 }} role="status">
+            Neste aparelho: {resumoLocal().fichas} ficha(s) · {resumoLocal().encontros} encontro(s) · {resumoLocal().homebrew} homebrew · {resumoLocal().modulos} módulo(s) personalizado(s) · ~{resumoLocal().kb} kB.
+          </div>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             <button className="btn primary" onClick={exportAll}>
               ⬇️ Exportar tudo em JSON
             </button>
             <button className="btn" onClick={() => fileRef.current?.click()}>
               ⬆️ Importar
+            </button>
+            <button className="btn" onClick={exportHomebrew} title="Baixa só os módulos personalizados e o homebrew do compêndio">
+              ⬇️ Exportar só homebrew
             </button>
             <input
               ref={fileRef}
@@ -351,8 +485,7 @@ export default function Mesa({ chars, setChars, party, setParty }: Props) {
             </button>
           </div>
           <div className="tiny muted" style={{ marginTop: 10 }}>
-            Importar valida versão e formato, mostra o resumo do que muda e baixa um backup do estado atual antes de substituir.
-            Última sessão aberta {diasDesde(ultimaSessao)}. Ficha em PDF: abra a ficha e use “🖨️ PDF”.
+            Importar valida versão, formato, fichas, módulos e compêndio; mostra o resumo do que muda e baixa um backup do estado atual antes de substituir. O arquivo de homebrew entra sem apagar nada. Última sessão aberta {diasDesde(ultimaSessao)}. Ficha em PDF: abra a ficha e use “🖨️ PDF”.
           </div>
         </div>
 

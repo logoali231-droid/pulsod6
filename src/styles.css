@@ -810,3 +810,26 @@ img, svg, video { max-width: 100%; }
   .btn:hover, .chip:hover, .quick-mod:hover, .nav-btn:hover { border-color: var(--line); }
   .btn.primary:hover { filter: none; }
 }
+
+/* ---------- criador de módulos: ícone, prévia e ações ---------- */
+.cm-icon-picker {
+  display: flex; flex-wrap: wrap; gap: 6px;
+}
+.cm-icon-btn {
+  width: 38px; height: 38px; border-radius: 8px; display: grid; place-items: center;
+  background: #150f24; border: 1px solid var(--line); color: inherit;
+  font-size: 19px; cursor: pointer; padding: 0;
+}
+.cm-icon-btn:hover { border-color: var(--accent); }
+.cm-icon-btn.active {
+  border-color: var(--accent); box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.25);
+  background: #1d1533;
+}
+.cm-preview { pointer-events: none; }
+@media (max-width: 520px) {
+  .cm-rule-row { flex-wrap: wrap; }
+  .cm-rule-row .input { flex: 1 1 100%; order: 2; }
+  .cm-rule-num { order: 1; }
+  .cm-rule-row .btn { order: 3; }
+  .cm-icon-btn { width: 34px; height: 34px; font-size: 17px; }
+}

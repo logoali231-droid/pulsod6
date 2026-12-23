@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { CustomModule } from '../types';
-import { normalizedCustomKey } from '../lib/customModules';
+import { isCustomModule } from '../types';
+import { normalizedCustomKey, sanitizeCustomModules } from '../lib/customModules';
 import { MODULES } from '../data/modules';
-
 
 interface Props {
   chars: CustomModule[];
@@ -13,6 +13,7 @@ interface Props {
 
 interface Form {
   name: string;
+  icon: string;
   summary: string;
   rules: string[];
   hasValue: boolean;
@@ -20,8 +21,14 @@ interface Form {
   valueMax: number;
 }
 
+const ICONES = [
+  '🧩', '✨', '🔮', '⚗️', '🗺️', '⚔️', '🛡️', '🔥', '❄️', '🌙',
+  '☀️', '🧪', '📜', '💀', '🐺', '🚀', '⚙️', '🎭', '🧭', '🌿',
+];
+
 const vazio = (): Form => ({
   name: '',
+  icon: '🧩',
   summary: '',
   rules: [''],
   hasValue: false,
@@ -32,6 +39,7 @@ const vazio = (): Form => ({
 /** Exemplo no estilo da ficha: Magia e Oculto / Mística. */
 const EXEMPLO: Form = {
   name: 'Magia e Oculto',
+  icon: '🔮',
   summary: 'Módulo arcano: rituais gastam Mística e podem sair de controle.',
   rules: [
     'Mística (0–5) é a reserva de dados para rituais.',
@@ -46,10 +54,23 @@ const EXEMPLO: Form = {
   valueMax: 5,
 };
 
+function chaveCopia(nome: string, atuais: CustomModule[]): string {
+  const base = normalizedCustomKey(`${nome} copia`);
+  let chave = base;
+  let n = 2;
+  while (atuais.some((m) => m.key === chave)) {
+    chave = `${base}-${n}`;
+    n++;
+  }
+  return chave;
+}
+
 export default function CustomModules({ chars, setChars, onDelete, onClose }: Props) {
   const [form, setForm] = useState<Form>(vazio);
   const [editando, setEditando] = useState<string | null>(null);
   const [erro, setErro] = useState('');
+  const [aviso, setAviso] = useState('');
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   const kee = useMemo(() => normalizedCustomKey(form.name), [form.name]);
   const nomeJaUsado = chars.some((m) => m.key === kee && m.key !== editando);
@@ -59,9 +80,20 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
     setForm((prev) => ({ ...prev, ...p }));
   }
 
+  function moverRegra(i: number, dir: -1 | 1) {
+    const j = i + dir;
+    if (j < 0 || j >= form.rules.length) return;
+    setForm((prev) => {
+      const rules = [...prev.rules];
+      [rules[i], rules[j]] = [rules[j], rules[i]];
+      return { ...prev, rules };
+    });
+  }
+
   function salvar(ev: React.FormEvent) {
     ev.preventDefault();
     setErro('');
+    setAviso('');
     if (!valido) {
       setErro(
         nomeJaUsado
@@ -78,7 +110,7 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
     const def: CustomModule = {
       key: editando ?? kee,
       name: form.name.trim(),
-      icon: '🧩',
+      icon: form.icon || '🧩',
       summary: form.summary.trim() || 'Módulo criado pela mesa (sem resumo).',
       rules: regras,
       value:
@@ -87,7 +119,7 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
               label: form.valueLabel.trim(),
               max: Math.max(1, Math.floor(form.valueMax || 1)),
               hint: undefined,
-          }
+            }
           : undefined,
     };
     setChars((prev) =>
@@ -99,8 +131,11 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
 
   function editar(m: CustomModule) {
     setEditando(m.key);
+    setErro('');
+    setAviso('');
     setForm({
       name: m.name,
+      icon: m.icon || '🧩',
       summary: m.summary,
       rules: m.rules.length > 0 ? [...m.rules] : [''],
       hasValue: !!m.value,
@@ -108,6 +143,19 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
       valueMax: m.value?.max ?? 5,
     });
     document.getElementById('mod-form-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function duplicar(m: CustomModule) {
+    const nome = `${m.name} (cópia)`.slice(0, 100);
+    const copia: CustomModule = {
+      ...m,
+      key: chaveCopia(m.name, chars),
+      name: nome,
+      rules: [...m.rules],
+      value: m.value ? { ...m.value } : undefined,
+    };
+    setChars((prev) => [copia, ...prev]);
+    setAviso(`“${m.name}” foi duplicado. Você já pode editar a cópia.`);
   }
 
   function apagar(m: CustomModule) {
@@ -119,6 +167,81 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
       setForm(vazio());
     }
   }
+
+  function exportarModulos() {
+    const corpo = JSON.stringify(
+      {
+        app: 'Pulso d6',
+        tipo: 'modulos',
+        version: 1,
+        exportadoEm: new Date().toISOString(),
+        modulos: chars,
+      },
+      null,
+      2
+    );
+    const url = URL.createObjectURL(new Blob([corpo], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'pulso-d6-modulos.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    setAviso('Arquivo dos módulos personalizados baixado.');
+  }
+
+  async function importarModulos(file: File) {
+    setErro('');
+    setAviso('');
+    try {
+      const parsed = JSON.parse(await file.text()) as unknown;
+      const lista = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === 'object' && Array.isArray((parsed as { modulos?: unknown }).modulos)
+          ? (parsed as { modulos: unknown[] }).modulos
+          : null;
+      if (!lista) throw new Error('arquivo não tem uma lista de módulos');
+      const validos = sanitizeCustomModules(lista).filter(isCustomModule);
+      if (validos.length === 0) throw new Error('nenhum módulo válido no arquivo');
+      let adicionados = 0;
+      let ignorados = 0;
+      setChars((prev) => {
+        const chaves = new Set(prev.map((m) => m.key));
+        const novos: CustomModule[] = [];
+        for (const m of validos) {
+          if (chaves.has(m.key)) {
+            ignorados++;
+            continue;
+          }
+          chaves.add(m.key);
+          novos.push(m);
+          adicionados++;
+        }
+        return novos.length ? [...novos, ...prev] : prev;
+      });
+      setAviso(
+        adicionados > 0
+          ? `${adicionados} módulo(s) importado(s).${ignorados ? ` ${ignorados} já existiam e foram ignorados.` : ''}`
+          : 'Todos os módulos do arquivo já existiam neste aparelho.'
+      );
+    } catch (e) {
+      setErro(`Não deu para importar: ${(e as Error).message}.`);
+    }
+  }
+
+  const preview: CustomModule | null =
+    form.name.trim().length > 0 || form.summary.trim().length > 0
+      ? {
+          key: kee,
+          name: form.name.trim() || 'Nome do módulo',
+          icon: form.icon || '🧩',
+          summary: form.summary.trim() || 'Resumo do módulo aparece aqui.',
+          rules: form.rules.map((r) => r.trim()).filter(Boolean),
+          value:
+            form.hasValue && form.valueLabel.trim()
+              ? { label: form.valueLabel.trim(), max: Math.max(1, Math.floor(form.valueMax || 1)) }
+              : undefined,
+        }
+      : null;
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Criar módulo">
@@ -148,16 +271,17 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
           <div className="cm-kicker">COMO CRIAR UM MÓDULO</div>
           <ol>
             <li>Dê um <strong>nome</strong> curto. Ex.: Clima e Viagem.</li>
+            <li>Escolha um <strong>ícone</strong> para o módulo.</li>
             <li>Escreva um <strong>resumo</strong> em uma linha: o que o módulo muda na mesa.</li>
-            <li>Escreva as <strong>regras</strong>, uma em cada campo. Use <strong>+ Adicionar regra</strong> para criar mais campos.</li>
+            <li>Escreva as <strong>regras</strong>, uma em cada campo. Use <strong>+ Adicionar regra</strong> e as setas ↑ ↓ para mudar a ordem.</li>
             <li>Se o módulo tem um número (nível, pistas, estoque), marque <strong>valor na ficha</strong> e dê o rótulo e o máximo.</li>
             <li>Clique em <strong>Criar módulo</strong>. Ele aparece na criação de ficha e na aba Mesa.</li>
-            <li>Ligue o módulo na ficha ou na Mesa. Para remover, clique em <strong>Apagar</strong> na lista de módulos salvos.</li>
+            <li>Ligue o módulo na ficha ou na Mesa. Use <strong>Duplicar</strong> para copiar um módulo e <strong>Apagar</strong> para remover.</li>
           </ol>
           <button
             type="button"
             className="btn sm"
-            onClick={() => { setEditando(null); setForm(EXEMPLO); setErro(''); }}
+            onClick={() => { setEditando(null); setForm(EXEMPLO); setErro(''); setAviso(''); }}
           >
             Usar exemplo
           </button>
@@ -177,6 +301,24 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
               {nomeJaUsado && <span style={{ color: 'var(--red)' }}> — já existe outro com essa chave.</span>}
             </span>
           </label>
+
+          <div className="field">
+            <span>Ícone</span>
+            <div className="cm-icon-picker" role="group" aria-label="Escolha de ícone">
+              {ICONES.map((ic) => (
+                <button
+                  key={ic}
+                  type="button"
+                  className={`cm-icon-btn ${form.icon === ic ? 'active' : ''}`}
+                  aria-pressed={form.icon === ic}
+                  aria-label={`Ícone ${ic}`}
+                  onClick={() => patch({ icon: ic })}
+                >
+                  {ic}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <label className="field">
             <span>Resumo (uma linha)</span>
@@ -205,6 +347,24 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
                   <button
                     type="button"
                     className="btn sm ghost"
+                    aria-label={`Mover regra ${i + 1} para cima`}
+                    disabled={i === 0}
+                    onClick={() => moverRegra(i, -1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    aria-label={`Mover regra ${i + 1} para baixo`}
+                    disabled={i === form.rules.length - 1}
+                    onClick={() => moverRegra(i, 1)}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm ghost"
                     aria-label={`Remover regra ${i + 1}`}
                     disabled={form.rules.length <= 1}
                     onClick={() => patch({ rules: form.rules.filter((_, idx) => idx !== i) })}
@@ -223,7 +383,7 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
               + Adicionar regra
             </button>
             <span className="tiny muted" style={{ display: 'block', marginTop: 6 }}>
-              Cada campo vira um item numerado no painel da ficha.
+              Cada campo vira um item numerado no painel da ficha. Use ↑ e ↓ para mudar a ordem.
             </span>
           </div>
 
@@ -263,7 +423,37 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
             </div>
           )}
 
+          {preview && (
+            <div className="field">
+              <span>Prévia na ficha</span>
+              <div className="cm-sheet cm-preview">
+                <div className="cm-kicker">MÓDULO PERSONALIZADO</div>
+                <div className="cm-val-row">
+                  <div className="grow">
+                    <div className="cm-title">
+                      {preview.value
+                        ? `${preview.value.label.toUpperCase()} · ${preview.name.toUpperCase()}`
+                        : preview.name.toUpperCase()}
+                    </div>
+                    <div className="tiny muted">
+                      {preview.icon} {preview.summary}
+                      {preview.value ? ` · valor 0–${preview.value.max}` : ''}
+                    </div>
+                  </div>
+                </div>
+                {preview.rules.length > 0 && (
+                  <ol className="cm-rules">
+                    {preview.rules.map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </div>
+          )}
+
           {erro && <div className="hint-box" style={{ color: 'var(--red)', borderColor: 'var(--red)' }}>{erro}</div>}
+          {aviso && <div className="hint-box" role="status">{aviso}</div>}
 
           <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
             {editando && (
@@ -286,9 +476,43 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
         </form>
 
         <div className="panel" style={{ marginTop: 16 }}>
-          <h4>Módulos salvos ({chars.length})</h4>
+          <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <h4 style={{ margin: 0 }}>Módulos salvos ({chars.length})</h4>
+            <div className="row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={exportarModulos}
+                disabled={chars.length === 0}
+                title="Baixar um arquivo com todos os módulos personalizados"
+              >
+                Exportar módulos
+              </button>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => fileRef.current?.click()}
+                title="Carregar módulos de um arquivo exportado"
+              >
+                Importar módulos
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="application/json,.json"
+                style={{ display: 'none' }}
+                onChange={(ev) => {
+                  const f = ev.target.files?.[0];
+                  if (f) void importarModulos(f);
+                  ev.target.value = '';
+                }}
+              />
+            </div>
+          </div>
           {chars.length === 0 ? (
-            <div className="tiny muted">Nenhum módulo personalizado ainda. Use o formulário acima.</div>
+            <div className="tiny muted" style={{ marginTop: 8 }}>
+              Nenhum módulo personalizado ainda. Use o formulário acima.
+            </div>
           ) : (
             <div className="grid" style={{ gap: 6, marginTop: 8 }}>
               {chars.map((m) => (
@@ -302,9 +526,12 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
                     </div>
                     <div className="tiny muted">{m.summary}</div>
                   </div>
-                  <div className="row" style={{ gap: 4 }}>
+                  <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
                     <button className="btn sm" onClick={() => editar(m)}>
                       Editar
+                    </button>
+                    <button className="btn sm" onClick={() => duplicar(m)}>
+                      Duplicar
                     </button>
                     <button className="btn sm ghost" onClick={() => apagar(m)}>
                       Apagar

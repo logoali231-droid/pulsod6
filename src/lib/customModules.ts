@@ -8,7 +8,7 @@ export const CUSTOM_MODULES_KEY = 'pulso.customModules.v1';
  * Módulos homebrew salvos no navegador. A validação na leitura evita que um
  * backup antigo ou uma chave corrompida abra a ficha com um módulo quebrado.
  */
-function sanitizarCustomModules(raw: unknown): CustomModule[] {
+export function sanitizeCustomModules(raw: unknown): CustomModule[] {
   if (!Array.isArray(raw)) return [];
   const out: CustomModule[] = [];
   const vistos = new Set<string>();
@@ -57,5 +57,5 @@ export function moduleBadge(m: object): string {
 }
 
 export function useCustomModules() {
-  return usePersistentState<CustomModule[]>(CUSTOM_MODULES_KEY, [], sanitizarCustomModules);
+  return usePersistentState<CustomModule[]>(CUSTOM_MODULES_KEY, [], sanitizeCustomModules);
 }

@@ -14,7 +14,7 @@ interface Props {
 interface Form {
   name: string;
   summary: string;
-  rulesText: string;
+  rules: string[];
   hasValue: boolean;
   valueLabel: string;
   valueMax: number;
@@ -23,7 +23,7 @@ interface Form {
 const vazio = (): Form => ({
   name: '',
   summary: '',
-  rulesText: '',
+  rules: [''],
   hasValue: false,
   valueLabel: '',
   valueMax: 5,
@@ -33,14 +33,14 @@ const vazio = (): Form => ({
 const EXEMPLO: Form = {
   name: 'Magia e Oculto',
   summary: 'Módulo arcano: rituais gastam Mística e podem sair de controle.',
-  rulesText: [
+  rules: [
     'Mística (0–5) é a reserva de dados para rituais.',
     'Ritual: gaste 1 Mística e role Mente + Saber contra a Dif do ritual.',
     'Sucesso: o ritual funciona; 3+ excedentes dão um detalhe extra.',
     'Falha: a Mística não é gasta, mas o narrador marca uma complicação.',
     'Falha crítica: perde 1 Mística e ganha 1 Estresse.',
     'Descanso longo: recupera 1 Mística.',
-  ].join('\n'),
+  ],
   hasValue: true,
   valueLabel: 'Mística',
   valueMax: 5,
@@ -70,12 +70,9 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
       );
       return;
     }
-    const regras = form.rulesText
-      .split('\n')
-      .map((r) => r.trim())
-      .filter(Boolean);
+    const regras = form.rules.map((r) => r.trim()).filter(Boolean);
     if (regras.length === 0) {
-      setErro('Escreva pelo menos uma regra, uma por linha.');
+      setErro('Escreva pelo menos uma regra.');
       return;
     }
     const def: CustomModule = {
@@ -105,7 +102,7 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
     setForm({
       name: m.name,
       summary: m.summary,
-      rulesText: m.rules.join('\n'),
+      rules: m.rules.length > 0 ? [...m.rules] : [''],
       hasValue: !!m.value,
       valueLabel: m.value?.label ?? '',
       valueMax: m.value?.max ?? 5,
@@ -152,7 +149,7 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
           <ol>
             <li>Dê um <strong>nome</strong> curto. Ex.: Clima e Viagem.</li>
             <li>Escreva um <strong>resumo</strong> em uma linha: o que o módulo muda na mesa.</li>
-            <li>Escreva as <strong>regras</strong>, uma por linha. Cada linha vira um item numerado na ficha.</li>
+            <li>Escreva as <strong>regras</strong>, uma em cada campo. Use <strong>+ Adicionar regra</strong> para criar mais campos.</li>
             <li>Se o módulo tem um número (nível, pistas, estoque), marque <strong>valor na ficha</strong> e dê o rótulo e o máximo.</li>
             <li>Clique em <strong>Criar módulo</strong>. Ele aparece na criação de ficha e na aba Mesa.</li>
             <li>Ligue o módulo na ficha ou na Mesa. Para remover, clique em <strong>Apagar</strong> na lista de módulos salvos.</li>
@@ -191,17 +188,44 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
             />
           </label>
 
-          <label className="field">
-            <span>Regras (uma por linha)</span>
-            <textarea
-              className="textarea"
-              rows={8}
-              value={form.rulesText}
-              placeholder={'Pilha = Atributo + valor. Falha custa 1 Fadiga.\nRelógio: marca 1 por falha; cheio, o evento acontece.'}
-              onChange={(ev) => patch({ rulesText: ev.target.value })}
-            />
-            <span className="tiny muted">Cada virada de linha vira uma regra no painel da ficha.</span>
-          </label>
+          <div className="field">
+            <span className="cm-rules-head">Regras ({form.rules.length})</span>
+            <div className="cm-rule-list">
+              {form.rules.map((regra, i) => (
+                <div className="cm-rule-row" key={i}>
+                  <span className="cm-rule-num">{i + 1}</span>
+                  <input
+                    className="input"
+                    value={regra}
+                    placeholder={i === 0 ? 'Ex: Pilha = Atributo + valor. Falha custa 1 Fadiga.' : 'Próxima regra'}
+                    onChange={(ev) =>
+                      patch({ rules: form.rules.map((r, idx) => (idx === i ? ev.target.value : r)) })
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    aria-label={`Remover regra ${i + 1}`}
+                    disabled={form.rules.length <= 1}
+                    onClick={() => patch({ rules: form.rules.filter((_, idx) => idx !== i) })}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn sm"
+              style={{ marginTop: 8 }}
+              onClick={() => patch({ rules: [...form.rules, ''] })}
+            >
+              + Adicionar regra
+            </button>
+            <span className="tiny muted" style={{ display: 'block', marginTop: 6 }}>
+              Cada campo vira um item numerado no painel da ficha.
+            </span>
+          </div>
 
           <div className="hint-box" style={{ margin: 0 }}>
             <label className="row small" style={{ gap: 6 }}>

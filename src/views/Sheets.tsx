@@ -12,6 +12,7 @@ import { MARKET, comprar, investir, riquezaEfetiva, vender } from '../data/marke
 import type { MarketItem } from '../data/market';
 import { clamp, rollPool, uid } from '../lib/dice';
 import type { PoolResult } from '../lib/dice';
+import { castSpell, type QuickCast } from '../lib/magic';
 import GuidedCreate from '../components/GuidedCreate';
 import ModulePanels from '../components/ModulePanels';
 import { withDefaultClock } from '../lib/paineis';
@@ -230,6 +231,8 @@ function SheetEditor({
   const [nota, setNota] = useState('');
   const [medRoll, setMedRoll] = useState<{ r: PoolResult; dif: number; tipo: string } | null>(null);
   const [tratamentoUsado, setTratamentoUsado] = useState(false);
+  const [magiaRapidaId, setMagiaRapidaId] = useState('');
+  const [magiaRapidaRes, setMagiaRapidaRes] = useState<{ nome: string; info: QuickCast['info']; cast: QuickCast } | null>(null);
   const [modulosAbertos, setModulosAbertos] = useState(
     () => typeof window === 'undefined' || window.innerWidth >= 640
   );
@@ -252,6 +255,8 @@ function SheetEditor({
   const attrMax = poderesOn ? 20 : 5;
   const skillMax = poderesOn ? 20 : 5;
   const modulosAtivos = activeModulesFor(char, party.modules, custom);
+  const magiasCompendio = useMemo(() => entries.filter((e) => e.category === 'Magia'), [entries]);
+  const magiaOn = party.modules?.magia === true || isModuleOn(char, 'magia');
 
   async function compartilharFicha() {
     const linhas = [
@@ -473,6 +478,81 @@ function SheetEditor({
           </div>
         )}
       </div>
+
+      {magiaOn && magiasCompendio.length > 0 && (
+        <div className="panel" id="conjuracao-rapida">
+          <h3>Conjuração rápida</h3>
+          <div className="tiny muted" style={{ marginBottom: 8 }}>
+            Pilha Mente + Mística com as penalidades da ficha. Em combate, use a aba Combate para gastar ação, alcance e alvos.
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <select
+              className="select"
+              style={{ width: 'auto', minWidth: 190 }}
+              value={magiaRapidaId || magiasCompendio[0].id}
+              onChange={(ev) => {
+                setMagiaRapidaId(ev.target.value);
+                setMagiaRapidaRes(null);
+              }}
+              aria-label="Escolher magia para conjurar"
+            >
+              {magiasCompendio.map((m) => (
+                <option key={m.id} value={m.id}>{m.name}</option>
+              ))}
+            </select>
+            <button
+              className="btn sm primary"
+              onClick={() => {
+                const e = magiasCompendio.find((m) => m.id === (magiaRapidaId || magiasCompendio[0].id)) ?? magiasCompendio[0];
+                const cast = castSpell(char, e);
+                setMagiaRapidaRes({ nome: e.name, info: cast.info, cast });
+              }}
+            >
+              🎲 Conjurar
+            </button>
+          </div>
+          {magiaRapidaRes && (
+            <div className="hint-box" style={{ marginTop: 10 }} role="status">
+              <div className="small">
+                <strong>{magiaRapidaRes.nome}</strong> · Sucessos {magiaRapidaRes.info.cost} · {magiaRapidaRes.info.action}
+              </div>
+              <div className="small" style={{ marginTop: 4 }}>
+                {char.name}: {magiaRapidaRes.cast.detalhe} = {magiaRapidaRes.cast.pool}d6: {magiaRapidaRes.cast.roll.faces.join(' ')} ={' '}
+                <strong>{magiaRapidaRes.cast.roll.successes}</strong> sucesso(s) ·{' '}
+                {magiaRapidaRes.cast.ok
+                  ? `funcionou com ${magiaRapidaRes.cast.excedentes} excedente(s).`
+                  : 'falhou.'}
+              </div>
+              {magiaRapidaRes.cast.roll.critFail && (
+                <div className="small" style={{ color: 'var(--red)', marginTop: 4 }}>
+                  Falha crítica de magia: Fadiga Mística — perca 1d3 de Vitalidade ou ganhe +1 Estresse.
+                </div>
+              )}
+              {magiaRapidaRes.cast.ok && (
+                <div className="small" style={{ marginTop: 4 }}>
+                  {magiaRapidaRes.info.effect}
+                  {magiaRapidaRes.info.damage > 0 && ` · Dano base ${magiaRapidaRes.info.damage} + ${magiaRapidaRes.cast.excedentes} excedente(s)`}
+                  {magiaRapidaRes.info.heal > 0 && ` · Cura base ${magiaRapidaRes.info.heal} + ${magiaRapidaRes.cast.excedentes} excedente(s)`}
+                  <br />
+                  Alcance: {magiaRapidaRes.info.zone} · Duração: {magiaRapidaRes.info.duration}
+                  {magiaRapidaRes.info.resist !== 'Nenhuma' && ` · Resistência: ${magiaRapidaRes.info.resist}`}
+                  {magiaRapidaRes.info.area && ' · Área: alvos rolam Acrobacia Dif 2 para metade'}.
+                  {magiaRapidaRes.info.heal > 0 && (
+                    <div style={{ marginTop: 6 }}>
+                      <button
+                        className="btn sm"
+                        onClick={() => aplicarCura(magiaRapidaRes.info.heal + magiaRapidaRes.cast.excedentes)}
+                      >
+                        ✚ Aplicar cura em {char.name} ({magiaRapidaRes.info.heal + magiaRapidaRes.cast.excedentes})
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid g2">
         <div>

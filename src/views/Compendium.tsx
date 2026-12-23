@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import type { Archetype, CompendiumEntry } from '../types';
+import type { Archetype, Character, CompendiumEntry } from '../types';
+import { castSpell, type QuickCast } from '../lib/magic';
 import { uid, clamp } from '../lib/dice';
 import { DEFAULT_ENTRIES, targetThreat } from '../data/compendium';
 import * as compendiumData from '../data/compendium';
@@ -30,6 +31,7 @@ const CATEGORIES: CompendiumEntry['category'][] = [
 interface Props {
   entries: CompendiumEntry[];
   setEntries: React.Dispatch<React.SetStateAction<CompendiumEntry[]>>;
+  chars?: Character[];
 }
 
 type Origem = 'Todos' | 'Padrão' | 'Homebrew';
@@ -659,7 +661,7 @@ function AmeacaTotal() {
   );
 }
 
-export default function Compendium({ entries, setEntries }: Props) {
+export default function Compendium({ entries, setEntries, chars = [] }: Props) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('Todos');
   const [origem, setOrigem] = useState<Origem>('Todos');
@@ -670,6 +672,9 @@ export default function Compendium({ entries, setEntries }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [erroForm, setErroForm] = useState('');
   const [rolagem, setRolagem] = useState<RolagemGerador | null>(null);
+  const [conjuroId, setConjuroId] = useState<string | null>(null);
+  const [conjuroCharId, setConjuroCharId] = useState('');
+  const [conjuroRes, setConjuroRes] = useState<{ nome: string; charNome: string; cast: QuickCast } | null>(null);
 
   const todasTags = useMemo(() => {
     const set = new Set<string>();
@@ -1498,6 +1503,70 @@ export default function Compendium({ entries, setEntries }: Props) {
               </div>
             </div>
             <p>{entry.text}</p>
+            {entry.category === 'Magia' && chars.length > 0 && (
+              <div style={{ marginBottom: 8 }}>
+                {conjuroId === entry.id ? (
+                  <div className="hint-box" style={{ margin: 0 }}>
+                    <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      <select
+                        className="select"
+                        style={{ width: 'auto', minWidth: 150 }}
+                        value={conjuroCharId || chars[0].id}
+                        onChange={(ev) => { setConjuroCharId(ev.target.value); setConjuroRes(null); }}
+                        aria-label="Conjurador"
+                      >
+                        {chars.map((c) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                      </select>
+                      <button
+                        className="btn sm primary"
+                        onClick={() => {
+                          const c = chars.find((x) => x.id === (conjuroCharId || chars[0].id)) ?? chars[0];
+                          const cast = castSpell(c, entry);
+                          setConjuroRes({ nome: entry.name, charNome: c.name, cast });
+                        }}
+                      >
+                        🎲 Rolar conjuração
+                      </button>
+                      <button className="btn sm ghost" onClick={() => { setConjuroId(null); setConjuroRes(null); }}>
+                        Fechar
+                      </button>
+                    </div>
+                    {conjuroRes && conjuroRes.nome === entry.name && (
+                      <div className="small" style={{ marginTop: 8 }}>
+                        {conjuroRes.charNome}: {conjuroRes.cast.detalhe} = {conjuroRes.cast.pool}d6:{' '}
+                        {conjuroRes.cast.roll.faces.join(' ')} = <strong>{conjuroRes.cast.roll.successes}</strong>{' '}
+                        sucesso(s) contra Sucessos {conjuroRes.cast.info.cost}:{' '}
+                        {conjuroRes.cast.ok
+                          ? `funcionou com ${conjuroRes.cast.excedentes} excedente(s).`
+                          : 'falhou.'}
+                        {conjuroRes.cast.roll.critFail && (
+                          <span style={{ color: 'var(--red)' }}> Falha crítica: Fadiga Mística — 1d3 de Vitalidade ou +1 Estresse.</span>
+                        )}
+                        {conjuroRes.cast.ok && conjuroRes.cast.info.damage > 0 && (
+                          <> Dano base {conjuroRes.cast.info.damage} + {conjuroRes.cast.excedentes} excedente(s).</>
+                        )}
+                        {conjuroRes.cast.ok && conjuroRes.cast.info.heal > 0 && (
+                          <> Cura base {conjuroRes.cast.info.heal} + {conjuroRes.cast.excedentes} excedente(s).</>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    className="btn sm"
+                    onClick={() => {
+                      setConjuroId(entry.id);
+                      setConjuroCharId(chars[0].id);
+                      setConjuroRes(null);
+                    }}
+                  >
+                    ✨ Conjurar
+                  </button>
+                )}
+              </div>
+            )}
             <div className="tags">
               <span className="chip" style={{ fontSize: 12 }}>
                 {entry.category}

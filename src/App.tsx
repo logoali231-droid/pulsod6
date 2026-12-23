@@ -386,7 +386,7 @@ export default function App() {
             }}
           />
         )}
-        {tab === 'compendio' && <Compendium entries={entries} setEntries={setEntries} />}
+        {tab === 'compendio' && <Compendium entries={entries} setEntries={setEntries} chars={chars} />}
         {tab === 'dados' && <Dice chars={chars} party={party} />}
         {tab === 'sessao' && (
           <Session

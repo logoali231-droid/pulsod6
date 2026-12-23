@@ -362,6 +362,7 @@ export default function App() {
             setCombat={setCombat}
             chars={chars}
             setChars={setChars}
+            entries={entries}
             narrator={narrator}
             setNarrator={setNarrator}
           />

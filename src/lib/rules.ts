@@ -194,6 +194,7 @@ export const CONDITIONS = [
   'Estabilizado',
   'Inconsciente',
   'Enfeitiçado',
+  'Invisível',
   'Sobrecarregado',
   'Doente',
   'Fobia Ativa',

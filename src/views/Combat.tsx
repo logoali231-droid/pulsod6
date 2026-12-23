@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Character, Combat, Combatant } from '../types';
+import type { Character, Combat, Combatant, CompendiumEntry } from '../types';
 import { SKILLS } from '../data/rules';
 import {
   CONDITIONS, applyDamage, defesa, estado, iniciativa, penalidades, skillPoolWith,
@@ -112,16 +112,51 @@ function estadoCb(cb: Combatant) {
   return estado(cb.vit, cb.vitMax, cb.morrendo, cb.morto);
 }
 
+interface SpellInfo {
+  cost: number;
+  action: string;
+  type: string;
+  damage: number;
+  heal: number;
+  zone: string;
+  duration: string;
+  resist: string;
+  area: boolean;
+  effect: string;
+}
+
+/** Lê os campos estruturados de uma magia do compêndio (padrão ou homebrew). */
+function spellInfo(e: CompendiumEntry): SpellInfo {
+  const f = e.fields ?? {};
+  const n = (k: string, d: number) =>
+    typeof f[k] === 'number' && Number.isFinite(f[k] as number) ? (f[k] as number) : d;
+  const s = (k: string, d: string) => (typeof f[k] === 'string' ? (f[k] as string) : d);
+  const b = (k: string, d: boolean) => (typeof f[k] === 'boolean' ? (f[k] as boolean) : d);
+  return {
+    cost: clamp(Math.floor(n('sucessos', 1)), 1, 8),
+    action: s('acaoMagia', 'Ação em combate'),
+    type: s('magiaTipo', 'Outro'),
+    damage: Math.max(0, Math.floor(n('magiaDano', 0))),
+    heal: Math.max(0, Math.floor(n('magiaCura', 0))),
+    zone: s('magiaZona', 'Perto'),
+    duration: s('magiaDuracao', 'Imediato'),
+    resist: s('magiaResistencia', 'Nenhuma'),
+    area: b('areaMagia', false),
+    effect: s('efeitoMagia', e.text),
+  };
+}
+
 interface Props {
   combat: Combat | null;
   setCombat: React.Dispatch<React.SetStateAction<Combat | null>>;
   chars: Character[];
   setChars: React.Dispatch<React.SetStateAction<Character[]>>;
+  entries: CompendiumEntry[];
   narrator: boolean;
   setNarrator: (v: boolean) => void;
 }
 
-export default function CombatView({ combat, setCombat, chars, setChars, narrator, setNarrator }: Props) {
+export default function CombatView({ combat, setCombat, chars, setChars, entries, narrator, setNarrator }: Props) {
   const [board, setBoard] = useState(false);
   const [name, setName] = useState('');
   const [init, setInit] = useState(2);
@@ -145,6 +180,11 @@ export default function CombatView({ combat, setCombat, chars, setChars, narrato
   const [difArea, setDifArea] = useState(3);
   const [ajudarAlvoId, setAjudarAlvoId] = useState('');
   const [moverZona, setMoverZona] = useState('Perto');
+  // Painel de magia
+  const [magiaId, setMagiaId] = useState('');
+  const [magiaAtorId, setMagiaAtorId] = useState('');
+  const [magiaAlvoId, setMagiaAlvoId] = useState('');
+  const [critPay, setCritPay] = useState<'vit' | 'estresse'>('vit');
 
   const view = combat ? normalizeCombat(combat) : null;
   const num = (v: string, min: number, max: number) => clamp(Math.floor(Number(v) || 0), min, max);
@@ -210,6 +250,37 @@ export default function CombatView({ combat, setCombat, chars, setChars, narrato
       return {
         pool: base + soma,
         detalhe: `${sk.name} ${base}${pens.map((p) => ` · ${p.label} ${p.valor}`).join('')}`,
+      };
+    }
+    return { pool: cb.pool, detalhe: `pool ${cb.pool}` };
+  }
+
+  /** Pilha de conjuração: Mente + Mística (ficha ligada) ou pool do inimigo. */
+  function poolMagia(cb: Combatant): { pool: number; detalhe: string } {
+    const c = charOf(cb);
+    if (c) {
+      const mistica = c.moduleValues?.magia ?? 0;
+      const base = (c.attrs.mente ?? 1) + mistica;
+      const pens = penalidades(c, { attr: 'mente' });
+      const soma = pens.reduce((a, p) => a + p.valor, 0);
+      return {
+        pool: Math.max(1, base + soma),
+        detalhe: `Mente ${c.attrs.mente ?? 1} + Mística ${mistica}${pens.map((p) => ` · ${p.label} ${p.valor}`).join('')}`,
+      };
+    }
+    return { pool: cb.pool, detalhe: `pool ${cb.pool}` };
+  }
+
+  /** Resistência de vontade (ficha: Presença + Mente, com penalidades). */
+  function poolVontade(cb: Combatant): { pool: number; detalhe: string } {
+    const c = charOf(cb);
+    if (c) {
+      const base = vontade(c);
+      const pens = penalidades(c, {});
+      const soma = pens.reduce((a, p) => a + p.valor, 0);
+      return {
+        pool: Math.max(1, base + soma),
+        detalhe: `Vontade ${base}${pens.map((p) => ` · ${p.label} ${p.valor}`).join('')}`,
       };
     }
     return { pool: cb.pool, detalhe: `pool ${cb.pool}` };
@@ -416,6 +487,12 @@ export default function CombatView({ combat, setCombat, chars, setChars, narrato
   const totalThreat = list.reduce((sum, c) => sum + (c.ameaca || 0), 0);
   const atk = list.find((x) => x.id === atkId) ?? active;
   const alvo = list.find((x) => x.id === alvoId && x.id !== atk?.id) ?? list.find((x) => x.id !== atk?.id) ?? null;
+  const magias = entries.filter((e) => e.category === 'Magia');
+  const magia = magias.find((e) => e.id === magiaId) ?? magias[0] ?? null;
+  const magiaInfo = magia ? spellInfo(magia) : null;
+  const conjurador = list.find((x) => x.id === magiaAtorId) ?? active ?? atk;
+  const magiaAlvo = list.find((x) => x.id === magiaAlvoId) ?? alvo ?? conjurador;
+  const magiaPoolInfo = conjurador ? poolMagia(conjurador) : { pool: 0, detalhe: '' };
 
   const zonaDist = atk && alvo ? Math.abs(ZONAS.indexOf(atk.zona) - ZONAS.indexOf(alvo.zona)) : 0;
   const zonaPen = -Math.abs(zonaDist - ZONAS.indexOf(zonaIdeal));
@@ -483,6 +560,173 @@ export default function CombatView({ combat, setCombat, chars, setChars, narrato
     }
     const atkFinal: Combatant = { ...atkApos, bonusAtaque: 0 };
     commit(list.map((x) => (x.id === atk.id ? atkFinal : x.id === alvo.id ? alvoFinal : x)), logs);
+  }
+
+  function executarMagia() {
+    if (!conjurador || !magia || !magiaInfo || !magiaAlvo) return;
+    if (magiaInfo.action === 'Ritual') {
+      setAviso(`${magia.name} é só ritual: use fora de combate (teste prolongado).`);
+      return;
+    }
+    const ator = conjurador;
+    const apos = gastarAcao(ator);
+    if (!apos) return;
+    setAviso('');
+    const info = magiaInfo;
+    const pi = poolMagia(ator);
+    const r = rollPool(pi.pool);
+    const ok = r.successes >= info.cost;
+    const excedentes = Math.max(0, r.successes - info.cost);
+    const logs: string[] = [];
+    logs.push(
+      `${ator.name} conjura ${magia.name} (${pi.detalhe} = ${pi.pool}d6: ${r.faces.join(' ')}${r.minimo ? ' · Regra do Mínimo' : ''}) = ${r.successes} contra Sucessos ${info.cost}${ok ? ` com ${excedentes} excedente(s).` : ': falha.'}`
+    );
+    let next = list.map((x) => (x.id === ator.id ? { ...apos } : x));
+    const replaceCb = (id: string, obj: Combatant) => {
+      next = next.map((x) => (x.id === id ? obj : x));
+    };
+    const getCb = (id: string) => next.find((x) => x.id === id) ?? null;
+
+    if (r.critFail) {
+      if (critPay === 'vit') {
+        const atual = getCb(ator.id);
+        if (atual) {
+          const d3 = 1 + Math.floor(Math.random() * 3);
+          const { cb: machucado, log } = danoEm(atual, d3, 0);
+          replaceCb(ator.id, machucado);
+          logs.push(`Falha crítica de magia: Fadiga Mística — ${ator.name} perde ${d3} de Vitalidade (1d3). ${log}`);
+        }
+      } else {
+        const c = charOf(ator);
+        if (c) {
+          setChars((prev) =>
+            prev.map((x) => (x.id === c.id ? { ...x, estresse: clamp((x.estresse ?? 0) + 1, 0, 5) } : x))
+          );
+        }
+        logs.push(
+          `Falha crítica de magia: Fadiga Mística — ${ator.name} ganha +1 Estresse${c ? '' : ' (ficha não ligada: marque na ficha)'}.`
+        );
+      }
+    }
+
+    if (ok) {
+      const tipo = info.type;
+      if (tipo === 'Dano') {
+        if (info.damage <= 0) {
+          logs.push(`${magia.name}: dano base 0 definido no compêndio.`);
+        } else if (info.area) {
+          const zona = magiaAlvo.zona;
+          const brutoCheio = info.damage + excedentes;
+          const alvosArea = next.filter((x) => x.zona === zona && x.id !== ator.id && !x.morto);
+          logs.push(
+            `Área em ${zona} (todos, exceto ${ator.name}): dano ${brutoCheio} = base ${info.damage} + ${excedentes} excedente(s).`
+          );
+          if (alvosArea.length === 0) logs.push('Ninguém na zona.');
+          for (const alvoArea of alvosArea) {
+            const poolAcro = poolPericia(alvoArea, 'acrobacia');
+            const rd = rollPool(poolAcro.pool);
+            const metade = rd.successes >= 2;
+            const tie = parseTie(alvoArea.info);
+            const comDivida: Combatant = {
+              ...alvoArea,
+              info: withTie(alvoArea.info, { ...tie, divida: tie.divida + 1 }),
+            };
+            const bruto = metade ? Math.floor(brutoCheio / 2) : brutoCheio;
+            const { cb: machucado, log } = danoEm(comDivida, bruto, alvoArea.reducao);
+            replaceCb(alvoArea.id, machucado);
+            logs.push(
+              `${alvoArea.name} tenta Defesa Ativa (Acrobacia ${poolAcro.pool}d6: ${rd.faces.join(' ')}) = ${rd.successes} contra Dif 2: ${metade ? `metade do dano (${bruto})` : `dano cheio (${bruto})`} · gasta a ação do próximo turno. ${log}`
+            );
+          }
+        } else {
+          const def = defesaEfetiva(magiaAlvo, cobertura);
+          const limiar = Math.max(info.cost, def);
+          const acerta = r.successes >= limiar;
+          const excDano = Math.max(0, r.successes - limiar);
+          if (!acerta) {
+            logs.push(
+              `${magiaAlvo.name} resiste: ${r.successes} sucesso(s) contra Defesa ${def} e Sucessos ${info.cost} (precisa de ${limiar}).`
+            );
+          } else {
+            const bruto = info.damage + excDano;
+            const atual = getCb(magiaAlvo.id);
+            if (atual) {
+              const { cb: machucado, log } = danoEm(atual, bruto, atual.reducao);
+              replaceCb(atual.id, machucado);
+              logs.push(`Dano: base ${info.damage} + ${excDano} excedente(s) = ${bruto}; redução ${atual.reducao}. ${log}`);
+            }
+          }
+        }
+      } else if (tipo === 'Cura') {
+        const atual = getCb(magiaAlvo.id);
+        if (atual && atual.morto) {
+          logs.push(`${atual.name} está Morto — cura não traz de volta.`);
+        } else if (atual) {
+          const cura = info.heal + excedentes;
+          const nova = clamp(atual.vit + cura, 0, atual.vitMax);
+          const curado: Combatant = { ...atual, vit: nova, morrendo: nova > 0 ? false : atual.morrendo };
+          replaceCb(atual.id, curado);
+          logs.push(
+            `${atual.name} recupera ${cura} de Vitalidade (base ${info.heal} + ${excedentes}) → ${nova}/${atual.vitMax}${nova > 0 && atual.morrendo ? ' (sai de Morrendo)' : ''}.`
+          );
+        }
+      } else if (tipo === 'Escudo') {
+        const atual = getCb(magiaAlvo.id);
+        if (atual) {
+          const bonus = Math.min(6, atual.bonusDefesa + 2);
+          replaceCb(atual.id, { ...atual, bonusDefesa: bonus });
+          logs.push(`${atual.name} ganha +2 Defesa (${magia.name}) até o próximo turno (total +${bonus}).`);
+        }
+      } else if (tipo === 'Controle') {
+        const atual = getCb(magiaAlvo.id);
+        if (atual) {
+          const res =
+            info.resist === 'Vontade'
+              ? poolVontade(atual)
+              : info.resist === 'Vigor'
+                ? poolPericia(atual, 'vigor')
+                : info.resist.includes('Acrobacia')
+                  ? poolPericia(atual, 'acrobacia')
+                  : null;
+          let resistiu = false;
+          if (res && info.resist !== 'Nenhuma') {
+            const rd = rollPool(res.pool);
+            resistiu = rd.successes >= r.successes;
+            logs.push(
+              `${atual.name} resiste (${res.detalhe} = ${res.pool}d6: ${rd.faces.join(' ')}) = ${rd.successes} contra ${r.successes}: ${resistiu ? 'resistiu.' : 'falhou.'}`
+            );
+          }
+          if (!resistiu) {
+            const conditions = Array.from(new Set([...atual.conditions, 'Enfeitiçado']));
+            replaceCb(atual.id, { ...atual, conditions });
+            logs.push(`${atual.name} fica Enfeitiçado por 1 cena (${info.effect}).`);
+          }
+        }
+      } else if (tipo === 'Invisibilidade') {
+        const atual = getCb(magiaAlvo.id);
+        if (atual) {
+          const conditions = Array.from(new Set([...atual.conditions, 'Invisível']));
+          replaceCb(atual.id, { ...atual, conditions });
+          logs.push(`${atual.name} fica Invisível por 1 cena: +2 dados em Furtividade; quebra se atacar.`);
+        }
+      } else if (tipo === 'Teleporte') {
+        const atual = getCb(ator.id);
+        if (atual) {
+          const passos = ZONAS.indexOf(magiaAlvo.zona) - ZONAS.indexOf(atual.zona);
+          if (passos === 0) {
+            logs.push(`${atual.name} já está em ${atual.zona}.`);
+          } else {
+            const novaZona = ZONAS[clamp(ZONAS.indexOf(atual.zona) + Math.sign(passos), 0, ZONAS.length - 1)];
+            replaceCb(atual.id, { ...atual, zona: novaZona });
+            logs.push(`${atual.name} teleporta para ${novaZona} sem gastar movimento.`);
+          }
+        }
+      } else {
+        logs.push(`${magia.name}: ${info.effect}`);
+      }
+    }
+
+    commit(next, logs);
   }
 
   function acaoTatica(tipo: 'defender' | 'mirar' | 'ajudar' | 'mover' | 'sair') {
@@ -772,6 +1016,68 @@ export default function CombatView({ combat, setCombat, chars, setChars, narrato
           </div>
 
           <div className="panel">
+            <h3>Magia (conjuração)</h3>
+            {magias.length === 0 ? (
+              <div className="empty">Nenhuma magia no compêndio. Crie magias na aba Compêndio (categoria Magia).</div>
+            ) : list.length === 0 ? (
+              <div className="empty">Adicione combatentes para conjurar.</div>
+            ) : (
+              <>
+                <div className="grid g2" style={{ gap: 8 }}>
+                  <label className="field"><span>Conjurador</span>
+                    <select className="select" value={conjurador?.id ?? ''} onChange={(ev) => setMagiaAtorId(ev.target.value)}>
+                      {list.map((cb) => <option key={cb.id} value={cb.id}>{cb.name}{cb.id === activeId ? ' (vez)' : ''}</option>)}
+                    </select>
+                  </label>
+                  <label className="field"><span>Magia (compêndio)</span>
+                    <select className="select" value={magia?.id ?? ''} onChange={(ev) => setMagiaId(ev.target.value)}>
+                      {magias.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="field"><span>Alvo da magia</span>
+                    <select className="select" value={magiaAlvo?.id ?? ''} onChange={(ev) => setMagiaAlvoId(ev.target.value)}>
+                      {list.map((cb) => <option key={cb.id} value={cb.id}>{cb.name} · Def {defesaEfetiva(cb)} · {cb.zona} · Vit {cb.vit}/{cb.vitMax}</option>)}
+                    </select>
+                  </label>
+                  <label className="field"><span>Falha crítica paga com</span>
+                    <select className="select" value={critPay} onChange={(ev) => setCritPay(ev.target.value as 'vit' | 'estresse')}>
+                      <option value="vit">1d3 de Vitalidade</option>
+                      <option value="estresse">+1 Estresse</option>
+                    </select>
+                  </label>
+                </div>
+                {magia && magiaInfo && (
+                  <div className="stat" style={{ margin: '8px 0' }}>
+                    <div className="k">{magia.name} · Sucessos {magiaInfo.cost} · {magiaInfo.type}</div>
+                    <div className="small" style={{ lineHeight: 1.6 }}>
+                      {magiaInfo.effect}
+                      <br />
+                      Ação: {magiaInfo.action} · Alcance: {magiaInfo.zone} · Duração: {magiaInfo.duration}
+                      {magiaInfo.resist !== 'Nenhuma' ? ` · Resistência: ${magiaInfo.resist}` : ''}
+                      {magiaInfo.damage > 0 ? ` · Dano base ${magiaInfo.damage} + excedentes` : ''}
+                      {magiaInfo.heal > 0 ? ` · Cura base ${magiaInfo.heal} + excedentes` : ''}
+                      <br />
+                      {conjurador ? `${conjurador.name}: ${magiaPoolInfo.detalhe} = ${magiaPoolInfo.pool}d6 contra Sucessos ${magiaInfo.cost}. Ações restantes: ${conjurador.acoesRestantes}.` : ''}
+                      {magiaInfo.area ? ' Área: atinge todos na zona do alvo (exceto o conjurador); cada alvo rola Acrobacia Dif 2 para metade do dano.' : ''}
+                    </div>
+                  </div>
+                )}
+                {magiaInfo?.action === 'Ritual' && (
+                  <div className="hint-box small" style={{ marginBottom: 8 }}>Esta magia é só ritual: use fora de combate (teste prolongado).</div>
+                )}
+                <button
+                  className="btn primary"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  disabled={!magia || !magiaInfo || magiaInfo.action === 'Ritual' || !conjurador}
+                  onClick={executarMagia}
+                >
+                  ✨ Conjurar {magia?.name ?? 'magia'} (gasta 1 ação)
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="panel">
             <h3>Ações táticas {active ? `· vez de ${active.name}` : ''}</h3>
             {!active ? (
               <div className="empty">Sem combatentes.</div>
@@ -818,6 +1124,7 @@ export default function CombatView({ combat, setCombat, chars, setChars, narrato
             <h3>Ajuda rápida</h3>
             <div className="small muted" style={{ lineHeight: 1.6 }}>
               <div>• Ataque: sucessos ≥ Defesa acerta; excedentes somam ao dano da arma.</div>
+              <div>• Magia: pilha Mente + Mística; precisa dos Sucessos da magia. Dano de área atinge todos na zona (exceto o conjurador) e cada alvo rola Acrobacia Dif 2 para metade. Falha crítica = Fadiga Mística.</div>
               <div>• Dano final = arma + excedentes − redução (maior fonte, uma vez; mín. 0).</div>
               <div>• Arma fora da zona ideal: −1 dado por zona de distância.</div>
               <div>• Defesa Ativa gasta a ação do próximo turno; empate é do defensor. Em área, Acrobacia Dif 2 = metade do dano.</div>

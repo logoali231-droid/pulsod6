@@ -152,7 +152,16 @@ function CustomModulePanel({
           </div>
         </div>
       ) : (
-        <div className="cm-title">{def.name.toUpperCase()}</div>
+        <div className="cm-val-row">
+          <div className="cm-title">{def.name.toUpperCase()}</div>
+        </div>
+      )}
+      {def.rules.length > 0 && (
+        <ol className="cm-rules">
+          {def.rules.map((r, i) => (
+            <li key={i}>{r}</li>
+          ))}
+        </ol>
       )}
     </div>
   );

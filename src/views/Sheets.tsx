@@ -1417,7 +1417,7 @@ function ModuleBody({
   setParty: React.Dispatch<React.SetStateAction<PartyState>>;
   setNota: (s: string) => void;
 }) {
-  if (PANEL_MODULES.includes(moduleKey)) {
+  if (PANEL_MODULES.includes(moduleKey) || (moduleKey as string).startsWith('custom:')) {
     return <ModulePanels char={char} moduleKey={moduleKey} onChange={onChange} party={party} setParty={setParty} />;
   }
   if (moduleKey === 'magia') {

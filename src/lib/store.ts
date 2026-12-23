@@ -24,8 +24,10 @@ export function usePersistentState<T>(key: string, initial: T, migrate?: (value:
   });
 
   useEffect(() => {
+    let raw = '';
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      raw = JSON.stringify(value);
+      localStorage.setItem(key, raw);
     } catch (err) {
       /* storage cheio ou bloqueado: avisa a interface em vez de falhar calado */
       try {
@@ -34,7 +36,34 @@ export function usePersistentState<T>(key: string, initial: T, migrate?: (value:
         /* sem window (teste/SSR) */
       }
     }
+    // Mesma aba: outras telas que usam a mesma chave acompanham o novo valor.
+    if (raw) {
+      try {
+        window.dispatchEvent(new CustomEvent('pulso:state', { detail: { key, raw } }));
+      } catch {
+        /* sem window */
+      }
+    }
   }, [key, value]);
+
+  useEffect(() => {
+    function onState(ev: Event) {
+      const detail = (ev as CustomEvent<{ key?: string; raw?: string }>).detail;
+      if (!detail || detail.key !== key || typeof detail.raw !== 'string') return;
+      const novo = detail.raw;
+      setValue((prev) => {
+        if (JSON.stringify(prev) === novo) return prev;
+        try {
+          const parsed = JSON.parse(novo) as T;
+          return migrate ? migrate(parsed) : parsed;
+        } catch {
+          return prev;
+        }
+      });
+    }
+    window.addEventListener('pulso:state', onState);
+    return () => window.removeEventListener('pulso:state', onState);
+  }, [key, migrate]);
 
   // Outra aba mudou o mesmo dado: acompanha em vez de sobrescrever com cópia velha.
   useEffect(() => {

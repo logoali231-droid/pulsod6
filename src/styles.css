@@ -271,6 +271,11 @@ button { touch-action: manipulation; }
   border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #150f24;
 }
 .cm-val-row .cm-title { color: var(--accent); }
+.cm-rules {
+  margin: 10px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 5px;
+  font-size: 14px; color: var(--muted); line-height: 1.5;
+}
+.cm-rules li::marker { color: var(--accent); font-weight: 700; }
 .cm-guide {
   border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
   background: #171124; margin-bottom: 14px;
@@ -653,6 +658,8 @@ table.table td { padding: 9px 9px; border-bottom: 1px solid rgba(54, 43, 77, 0.5
   .module-creator-bar, .modal-backdrop, .stepper button { display: none !important; }
   .cm-sheet, .cm-val-row, .cm-guide { background: #fff !important; border-color: #999 !important; }
   .cm-title, .cm-val-row .cm-title { color: #000 !important; }
+  .cm-kicker, .cm-rules { color: #333 !important; }
+  .cm-rules li::marker { color: #000 !important; }
   .main { padding: 0 !important; }
   .panel, .stat, .module, .combatant {
     background: #fff !important; color: #000 !important; border: 1px solid #999 !important;

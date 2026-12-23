@@ -184,7 +184,9 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
   const [magiaId, setMagiaId] = useState('');
   const [magiaAtorId, setMagiaAtorId] = useState('');
   const [magiaAlvoId, setMagiaAlvoId] = useState('');
+  const [magiaBusca, setMagiaBusca] = useState('');
   const [critPay, setCritPay] = useState<'vit' | 'estresse'>('vit');
+  const [undoStack, setUndoStack] = useState<Combat[]>([]);
 
   const view = combat ? normalizeCombat(combat) : null;
   const num = (v: string, min: number, max: number) => clamp(Math.floor(Number(v) || 0), min, max);
@@ -212,6 +214,7 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
   /** Grava lista normalizada/ordenada + log e sincroniza fichas ligadas. */
   function commit(list: Combatant[], logs: string[] = [], extra: Partial<Combat> = {}) {
     if (!view) return;
+    setUndoStack((prev) => [...prev.slice(-11), view]);
     const sorted = sortCombatants(list.map(normalizeCombatant));
     setCombat({
       ...view,
@@ -287,7 +290,17 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
   }
 
   function createEmpty() {
+    setUndoStack([]);
     setCombat({ id: uid('combat'), name: 'Novo combate', round: 1, turn: 0, combatants: [], log: [] });
+  }
+
+  function desfazer() {
+    if (!view || undoStack.length === 0) return;
+    const prev = undoStack[undoStack.length - 1];
+    setUndoStack((s) => s.slice(0, -1));
+    setCombat(prev);
+    syncList(prev.combatants);
+    setAviso('Última ação desfeita.');
   }
 
   function addCombatant(cb: Combatant) {
@@ -488,7 +501,9 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
   const atk = list.find((x) => x.id === atkId) ?? active;
   const alvo = list.find((x) => x.id === alvoId && x.id !== atk?.id) ?? list.find((x) => x.id !== atk?.id) ?? null;
   const magias = entries.filter((e) => e.category === 'Magia');
-  const magia = magias.find((e) => e.id === magiaId) ?? magias[0] ?? null;
+  const buscaMagia = magiaBusca.trim().toLowerCase();
+  const magiasVisiveis = buscaMagia ? magias.filter((e) => e.name.toLowerCase().includes(buscaMagia)) : magias;
+  const magia = magiasVisiveis.find((e) => e.id === magiaId) ?? magiasVisiveis[0] ?? magias.find((e) => e.id === magiaId) ?? null;
   const magiaInfo = magia ? spellInfo(magia) : null;
   const conjurador = list.find((x) => x.id === magiaAtorId) ?? active ?? atk;
   const magiaAlvo = list.find((x) => x.id === magiaAlvoId) ?? alvo ?? conjurador;
@@ -795,6 +810,7 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
             {narrator ? '👁️ Narrador ligado' : '👁️ Narrador'}
           </button>
           <button className="btn" onClick={prevTurn}>← Turno</button>
+          <button className="btn" disabled={undoStack.length === 0} onClick={desfazer}>↶ Desfazer</button>
           <button className="btn primary" onClick={nextTurn}>Próximo turno →</button>
           <button className="btn danger sm" onClick={() => { if (confirm('Encerrar e limpar este combate?')) setCombat(null); }}>Encerrar</button>
         </div>
@@ -1029,9 +1045,18 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
                       {list.map((cb) => <option key={cb.id} value={cb.id}>{cb.name}{cb.id === activeId ? ' (vez)' : ''}</option>)}
                     </select>
                   </label>
+                  <label className="field"><span>Buscar magia</span>
+                    <input
+                      className="input"
+                      value={magiaBusca}
+                      placeholder="Ex: fogo, cura, escudo…"
+                      onChange={(ev) => setMagiaBusca(ev.target.value)}
+                    />
+                  </label>
                   <label className="field"><span>Magia (compêndio)</span>
                     <select className="select" value={magia?.id ?? ''} onChange={(ev) => setMagiaId(ev.target.value)}>
-                      {magias.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      {magiasVisiveis.length === 0 && <option value="">Nenhuma magia encontrada</option>}
+                      {magiasVisiveis.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                     </select>
                   </label>
                   <label className="field"><span>Alvo da magia</span>

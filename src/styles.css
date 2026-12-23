@@ -683,3 +683,130 @@ table.table td { padding: 9px 9px; border-bottom: 1px solid rgba(54, 43, 77, 0.5
   .module:not(.on), .hint-box, .log { display: none !important; }
   .grid.g2, .grid.g3 { grid-template-columns: 1fr 1fr !important; }
 }
+
+/* ---------- responsivo: celulares, tablets, notebooks e PCs ---------- */
+img, svg, video { max-width: 100%; }
+.view-head h2, .module-title strong, .entry h4, .char-card h4, .board-name,
+.log div, .combatant .tiny, .modal h3, .modal h4 { overflow-wrap: anywhere; }
+.view-head > * { min-width: 0; }
+.modal { overscroll-behavior: contain; max-height: 86vh; max-height: min(86dvh, 86vh); }
+.modal-backdrop { overflow-y: auto; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.toast { max-width: min(90vw, 520px); }
+.module-quick-grid, .sub-grid, .char-grid { align-items: stretch; }
+
+/* Telas muito largas (monitores grandes): respiro maior sem esticar linhas. */
+@media (min-width: 1600px) {
+  .main { padding: 34px clamp(28px, 3vw, 56px) 110px; }
+}
+
+/* Tablets em paisagem e notebooks pequenos. */
+@media (max-width: 1180px) and (min-width: 901px) {
+  .view-head .row { gap: 8px; }
+  .combatant { gap: 10px; }
+}
+
+/* Tablets em pé, celulares grandes e dobráveis. */
+@media (max-width: 900px) {
+  .main { padding: 0 clamp(12px, 4vw, 24px) calc(112px + env(safe-area-inset-bottom)); }
+  .mobile-head { margin: 0 calc(0px - clamp(12px, 4vw, 24px)) 16px; padding-left: clamp(12px, 4vw, 24px); padding-right: clamp(12px, 4vw, 24px); }
+  .mobile-nav button { min-width: 52px; }
+  .view-head { gap: 12px; margin-bottom: 18px; }
+  .view-head > .row { width: 100%; gap: 8px; }
+  .view-head > .btn { min-height: 44px; }
+  .panel { border-radius: 14px; }
+  .combatant { grid-template-columns: 56px 1fr; gap: 10px 12px; }
+  .combatant .controls { grid-column: 1 / -1; justify-content: flex-start; gap: 6px; }
+  .combatant .controls .btn, .combatant .controls .input { min-height: 40px; }
+  .board-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+}
+
+/* Tablets pequenos, celulares deitados e telas médias. */
+@media (max-width: 720px) {
+  .view-head h2 { font-size: clamp(22px, 6vw, 26px); }
+  .view-head p { font-size: 14.5px; }
+  .grid { gap: 12px; }
+  .panel + .panel { margin-top: 12px; }
+  .module-panels-grid { column-width: auto; columns: 1; }
+  .module-panels-grid .module { display: block; }
+  table.table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .market { max-height: 260px; }
+}
+
+/* Toque: alvos maiores em qualquer aparelho sensível ao toque. */
+@media (pointer: coarse), (max-width: 720px) {
+  .btn, .btn.sm { min-height: 42px; padding: 9px 13px; }
+  .btn.icon { min-width: 42px; justify-content: center; }
+  .chip, .seg button, .wizard-steps button { min-height: 38px; padding: 8px 13px; }
+  .quick-mod { min-height: 46px; padding: 10px 11px; }
+  .quick-mod .switch.sm { flex: 0 0 46px; }
+  .input, .select, .textarea { min-height: 44px; font-size: 16px; }
+  .stepper button { min-width: 40px; min-height: 40px; }
+  .cm-rule-row .btn { min-width: 40px; min-height: 40px; padding: 0; justify-content: center; }
+  .install-close { min-width: 42px; min-height: 42px; }
+}
+
+/* Celulares (iPhone, Android 360–430 px). */
+@media (max-width: 560px) {
+  .view-head > .btn { width: 100%; justify-content: center; }
+  .view-head > .row > .btn { flex: 1 1 auto; justify-content: center; }
+  .modal { padding: 16px; border-radius: 14px; max-height: 92vh; max-height: 92dvh; }
+  .modal-backdrop { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); place-items: center; }
+  .modal .row.between { gap: 8px; }
+  .wizard-steps { gap: 6px; }
+  .wizard-steps button { font-size: 12px; padding: 7px 11px; }
+  .list-reset li { flex-wrap: wrap; gap: 8px; }
+  .sub-row { padding: 10px; }
+  .sub-row .stepper { margin-left: auto; }
+  .combatant { padding: 12px; }
+  .combatant .controls .btn { flex: 1 1 auto; justify-content: center; }
+  .combatant .controls select { flex: 1 1 120px; width: auto !important; min-width: 0; max-width: 100%; }
+  .board { padding: 14px max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .toast { bottom: calc(98px + env(safe-area-inset-bottom)); width: calc(100vw - 24px); padding: 12px 14px; text-align: center; }
+  .market { max-height: 240px; }
+  .chron-list { max-height: 380px; }
+  .cm-rule-row { gap: 6px; }
+  .cm-rule-num { flex-basis: 22px; width: 22px; height: 22px; }
+}
+
+/* Celulares compactos (320–380 px). */
+@media (max-width: 380px) {
+  .main { padding-left: 10px; padding-right: 10px; }
+  .mobile-head { margin-left: -10px; margin-right: -10px; padding-left: 10px; padding-right: 10px; }
+  .panel { padding: 12px; }
+  .btn { padding: 9px 11px; font-size: 14px; }
+  .btn.sm { font-size: 13px; }
+  .chip { font-size: 13px; padding: 7px 10px; }
+  .mobile-nav button { min-width: 46px; }
+  .stat .v { font-size: 21px; }
+  .board-card { padding: 13px; border-radius: 14px; }
+  .combatant { grid-template-columns: 48px 1fr; }
+  .init { font-size: 19px; }
+}
+
+/* Celulares deitados: barra inferior mais baixa e cabeçalho enxuto. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .mobile-head { padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 6px; margin-bottom: 10px; }
+  .mobile-head img { width: 26px; height: 26px; }
+  .mobile-nav { padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+  .mobile-nav button { min-height: 44px; }
+  .mobile-nav button .lbl { display: none; }
+  .main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .install-float { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .modal { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+  .modal-backdrop { padding-top: 8px; padding-bottom: 8px; }
+  .board { padding-top: 12px; padding-bottom: 12px; }
+  .board-round { font-size: clamp(20px, 3vw, 30px); }
+}
+
+/* Pouca altura (notebooks baixos e celulares deitados): modal cabe inteiro. */
+@media (max-height: 640px) {
+  .modal { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
+  .wizard { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
+}
+
+/* Telas sem hover (toque): evita efeito preso depois do toque. */
+@media (hover: none) {
+  .char-card:hover { transform: none; }
+  .btn:hover, .chip:hover, .quick-mod:hover, .nav-btn:hover { border-color: var(--line); }
+  .btn.primary:hover { filter: none; }
+}

@@ -18,6 +18,13 @@ import { clamp, rollPool, uid } from '../lib/dice';
 
 const ZONAS = ['Corpo a Corpo', 'Perto', 'Longe'];
 
+/** Converte a duração da magia em rodadas de combate (0 = até remover). */
+function duracaoEmRodadas(dur: string): number {
+  if (dur === '1 turno') return 1;
+  if (dur === '1 cena') return 5;
+  return 0;
+}
+
 /** Desempate de iniciativa e dívida de ação não têm campo no tipo: vão no info. */
 interface Tie { reflexos: boolean; agi: number; dado: number; divida: number }
 function parseTie(info: string): Tie {
@@ -44,6 +51,13 @@ function normalizeCombatant(raw: Combatant): Combatant {
   if (estabilizado && !conditions.includes('Estabilizado')) conditions.push('Estabilizado');
   if (inconsciente && !conditions.includes('Inconsciente')) conditions.push('Inconsciente');
   const acoesPorRodada = clamp(Math.floor(r.acoesPorRodada ?? 1), 1, 4);
+  const timersRaw = r.conditionTimers && typeof r.conditionTimers === 'object' ? r.conditionTimers : {};
+  const conditionTimers: Record<string, number> = {};
+  for (const [cond, left] of Object.entries(timersRaw)) {
+    if (conditions.includes(cond) && typeof left === 'number' && Number.isFinite(left) && left > 0) {
+      conditionTimers[cond] = Math.floor(left);
+    }
+  }
   return {
     ...r,
     name: r.name ?? 'Combatente',
@@ -55,6 +69,7 @@ function normalizeCombatant(raw: Combatant): Combatant {
     ameaca: Math.max(0, r.ameaca ?? 0),
     reducao: clamp(Math.floor(r.reducao ?? 0), 0, 8),
     conditions,
+    conditionTimers,
     isPC: !!r.isPC,
     info: r.info ?? '',
     zona: ZONAS.includes(r.zona ?? '') ? (r.zona as string) : 'Perto',
@@ -186,6 +201,7 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
   const [magiaAlvoId, setMagiaAlvoId] = useState('');
   const [magiaBusca, setMagiaBusca] = useState('');
   const [critPay, setCritPay] = useState<'vit' | 'estresse'>('vit');
+  const [condDur, setCondDur] = useState(0);
   const [undoStack, setUndoStack] = useState<Combat[]>([]);
 
   const view = combat ? normalizeCombat(combat) : null;
@@ -401,12 +417,16 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
     patchCb(cb.id, { vit: next, morrendo: next > 0 ? false : cb.morrendo });
   }
 
-  function toggleCondition(cb: Combatant, cond: string, add: boolean) {
+  function toggleCondition(cb: Combatant, cond: string, add: boolean, rounds = 0) {
     const conditions = add
       ? Array.from(new Set([...cb.conditions, cond]))
       : cb.conditions.filter((x) => x !== cond);
+    const conditionTimers = { ...(cb.conditionTimers ?? {}) };
+    if (add && rounds > 0) conditionTimers[cond] = rounds;
+    else delete conditionTimers[cond];
     patchCb(cb.id, {
       conditions,
+      conditionTimers,
       estabilizado: conditions.includes('Estabilizado'),
       inconsciente: conditions.includes('Inconsciente'),
     });
@@ -444,8 +464,28 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
     }
     const logs: string[] = [];
     if (round !== view.round) logs.push(`— Rodada ${round} —`);
-    const started = startTurn(list, idx, round);
-    commit(started.list, [...logs, ...started.logs], { turn: idx, round });
+    let baseList = list;
+    const condLogs: string[] = [];
+    if (round !== view.round) {
+      const delta = round - view.round;
+      baseList = list.map((cb) => {
+        const timers = { ...(cb.conditionTimers ?? {}) };
+        let conditions = cb.conditions;
+        for (const [cond, left] of Object.entries(timers)) {
+          const restam = left - delta;
+          if (restam <= 0) {
+            delete timers[cond];
+            conditions = conditions.filter((c) => c !== cond);
+            condLogs.push(`${cb.name}: condição “${cond}” expirou (rodada ${round}).`);
+          } else {
+            timers[cond] = restam;
+          }
+        }
+        return { ...cb, conditions, conditionTimers: timers, estabilizado: conditions.includes('Estabilizado'), inconsciente: conditions.includes('Inconsciente') };
+      });
+    }
+    const started = startTurn(baseList, idx, round);
+    commit(started.list, [...logs, ...condLogs, ...started.logs], { turn: idx, round });
   }
 
   function prevTurn() {
@@ -508,6 +548,18 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
   const conjurador = list.find((x) => x.id === magiaAtorId) ?? active ?? atk;
   const magiaAlvo = list.find((x) => x.id === magiaAlvoId) ?? alvo ?? conjurador;
   const magiaPoolInfo = conjurador ? poolMagia(conjurador) : { pool: 0, detalhe: '' };
+  const magiaAlcance = (() => {
+    if (!magia || !magiaInfo || !conjurador || !magiaAlvo) return { ok: true, motivo: '' };
+    const z = magiaInfo.zone;
+    const dist = Math.abs(ZONAS.indexOf(conjurador.zona) - ZONAS.indexOf(magiaAlvo.zona));
+    if (z === 'Pessoal' && magiaAlvo.id !== conjurador.id)
+      return { ok: false, motivo: `${magia.name} é Pessoal: escolha o próprio conjurador como alvo.` };
+    if (z === 'Corpo a Corpo' && dist > 0)
+      return { ok: false, motivo: `${magia.name} é Corpo a Corpo: ${magiaAlvo.name} está a ${dist} zona(s) de ${conjurador.name}.` };
+    if (z === 'Perto' && dist > 1)
+      return { ok: false, motivo: `${magia.name} alcança Perto: ${magiaAlvo.name} está a ${dist} zona(s) de ${conjurador.name}.` };
+    return { ok: true, motivo: '' };
+  })();
 
   const zonaDist = atk && alvo ? Math.abs(ZONAS.indexOf(atk.zona) - ZONAS.indexOf(alvo.zona)) : 0;
   const zonaPen = -Math.abs(zonaDist - ZONAS.indexOf(zonaIdeal));
@@ -581,6 +633,10 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
     if (!conjurador || !magia || !magiaInfo || !magiaAlvo) return;
     if (magiaInfo.action === 'Ritual') {
       setAviso(`${magia.name} é só ritual: use fora de combate (teste prolongado).`);
+      return;
+    }
+    if (!magiaAlcance.ok) {
+      setAviso(magiaAlcance.motivo);
       return;
     }
     const ator = conjurador;
@@ -713,16 +769,26 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
           }
           if (!resistiu) {
             const conditions = Array.from(new Set([...atual.conditions, 'Enfeitiçado']));
-            replaceCb(atual.id, { ...atual, conditions });
-            logs.push(`${atual.name} fica Enfeitiçado por 1 cena (${info.effect}).`);
+            const conditionTimers = { ...(atual.conditionTimers ?? {}) };
+            const rounds = duracaoEmRodadas(info.duration);
+            if (rounds > 0) conditionTimers['Enfeitiçado'] = rounds;
+            replaceCb(atual.id, { ...atual, conditions, conditionTimers });
+            logs.push(
+              `${atual.name} fica Enfeitiçado por ${rounds > 0 ? `${rounds} rodada(s)` : '1 cena'} (${info.effect}).`
+            );
           }
         }
       } else if (tipo === 'Invisibilidade') {
         const atual = getCb(magiaAlvo.id);
         if (atual) {
           const conditions = Array.from(new Set([...atual.conditions, 'Invisível']));
-          replaceCb(atual.id, { ...atual, conditions });
-          logs.push(`${atual.name} fica Invisível por 1 cena: +2 dados em Furtividade; quebra se atacar.`);
+          const conditionTimers = { ...(atual.conditionTimers ?? {}) };
+          const rounds = duracaoEmRodadas(info.duration);
+          if (rounds > 0) conditionTimers['Invisível'] = rounds;
+          replaceCb(atual.id, { ...atual, conditions, conditionTimers });
+          logs.push(
+            `${atual.name} fica Invisível por ${rounds > 0 ? `${rounds} rodada(s)` : '1 cena'}: +2 dados em Furtividade; quebra se atacar.`
+          );
         }
       } else if (tipo === 'Teleporte') {
         const atual = getCb(ator.id);
@@ -853,12 +919,15 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
                           <span className="chip">ações {cb.acoesRestantes}/{cb.acoesPorRodada}{cb.movimentoUsado ? ' · mov. usado' : ' · mov. livre'}</span>
                           {cb.bonusAtaque !== 0 && <span className="chip">próx. ataque {cb.bonusAtaque > 0 ? '+' : ''}{cb.bonusAtaque}</span>}
                           {tie.reflexos && <span className="chip">Reflexos Rápidos</span>}
-                          {cb.conditions.map((cond) => (
-                            <span key={cond} className="tag">
-                              {cond}
-                              <button style={{ background: 'none', border: 0, color: 'inherit', padding: 0 }} onClick={() => toggleCondition(cb, cond, false)}>✕</button>
-                            </span>
-                          ))}
+                          {cb.conditions.map((cond) => {
+                            const restam = cb.conditionTimers?.[cond] ?? 0;
+                            return (
+                              <span key={cond} className="tag" title={restam > 0 ? `Expira em ${restam} rodada(s)` : 'Até remover'}>
+                                {cond}{restam > 0 ? ` · ${restam}r` : ''}
+                                <button style={{ background: 'none', border: 0, color: 'inherit', padding: 0 }} onClick={() => toggleCondition(cb, cond, false)}>✕</button>
+                              </span>
+                            );
+                          })}
                         </div>
                         <div className="tiny muted" style={{ marginTop: 4 }}>{infoLimpa(cb.info)}</div>
                         {(est === 'Caído' || (est === 'Morrendo' && !cb.estabilizado)) && (
@@ -880,7 +949,14 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
                         <select className="input" style={{ width: 128, padding: '6px 8px', fontSize: 13.5 }} value={cb.zona} onChange={(ev) => patchCb(cb.id, { zona: ev.target.value }, [`${cb.name} agora está em ${ev.target.value}.`])}>
                           {ZONAS.map((z) => <option key={z}>{z}</option>)}
                         </select>
-                        <select className="input" style={{ width: 104, padding: '6px 8px', fontSize: 13.5 }} value="" onChange={(ev) => { if (ev.target.value) toggleCondition(cb, ev.target.value, true); }}>
+                        <select className="input" style={{ width: 100, padding: '6px 8px', fontSize: 13.5 }} value={condDur} onChange={(ev) => setCondDur(Number(ev.target.value))} title="Duração da condição escolhida">
+                          <option value={0}>até remover</option>
+                          <option value={1}>1 rodada</option>
+                          <option value={2}>2 rodadas</option>
+                          <option value={3}>3 rodadas</option>
+                          <option value={5}>5 rodadas</option>
+                        </select>
+                        <select className="input" style={{ width: 104, padding: '6px 8px', fontSize: 13.5 }} value="" onChange={(ev) => { if (ev.target.value) toggleCondition(cb, ev.target.value, true, condDur); }}>
                           <option value="">status…</option>
                           {CONDITIONS.filter((c) => !cb.conditions.includes(c)).map((cond) => <option key={cond}>{cond}</option>)}
                         </select>
@@ -1090,10 +1166,13 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
                 {magiaInfo?.action === 'Ritual' && (
                   <div className="hint-box small" style={{ marginBottom: 8 }}>Esta magia é só ritual: use fora de combate (teste prolongado).</div>
                 )}
+                {magia && magiaInfo && !magiaAlcance.ok && (
+                  <div className="hint-box small" style={{ marginBottom: 8 }}>⚠️ {magiaAlcance.motivo}</div>
+                )}
                 <button
                   className="btn primary"
                   style={{ width: '100%', justifyContent: 'center' }}
-                  disabled={!magia || !magiaInfo || magiaInfo.action === 'Ritual' || !conjurador}
+                  disabled={!magia || !magiaInfo || magiaInfo.action === 'Ritual' || !conjurador || !magiaAlcance.ok}
                   onClick={executarMagia}
                 >
                   ✨ Conjurar {magia?.name ?? 'magia'} (gasta 1 ação)

@@ -314,6 +314,8 @@ export interface Combatant {
   ameaca: number;
   reducao: number;
   conditions: string[];
+  /** Rodadas restantes de cada condição (ausente = até remover). */
+  conditionTimers?: Record<string, number>;
   isPC: boolean;
   characterId?: string;
   info: string;

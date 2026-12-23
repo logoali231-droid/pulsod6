@@ -663,20 +663,63 @@ export default function Compendium({ entries, setEntries }: Props) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('Todos');
   const [origem, setOrigem] = useState<Origem>('Todos');
+  const [tagFiltro, setTagFiltro] = useState('');
+  const [ordem, setOrdem] = useState<'padrao' | 'nome' | 'categoria'>('padrao');
   const [form, setForm] = useState<HomebrewForm>(() => blankForm('Magia'));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [erroForm, setErroForm] = useState('');
   const [rolagem, setRolagem] = useState<RolagemGerador | null>(null);
+
+  const todasTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const e of entries) for (const t of e.tags) if (t.trim()) set.add(t);
+    return [...set].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [entries]);
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase().trim();
-    return entries.filter((e) => {
+    const lista = entries.filter((e) => {
       const inCat = category === 'Todos' || e.category === category;
       const inOrigem = origem === 'Todos' || (origem === 'Homebrew' ? e.custom : !e.custom);
+      const inTag = !tagFiltro || e.tags.includes(tagFiltro);
       const inQuery = !q || `${e.name} ${e.text} ${e.tags.join(' ')}`.toLowerCase().includes(q);
-      return inCat && inOrigem && inQuery;
+      return inCat && inOrigem && inTag && inQuery;
     });
-  }, [entries, query, category, origem]);
+    if (ordem === 'nome') return [...lista].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    if (ordem === 'categoria')
+      return [...lista].sort(
+        (a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category) || a.name.localeCompare(b.name, 'pt-BR')
+      );
+    return lista;
+  }, [entries, query, category, origem, tagFiltro, ordem]);
+
+  const temFiltro = query.trim() !== '' || category !== 'Todos' || origem !== 'Todos' || tagFiltro !== '' || ordem !== 'padrao';
+
+  function limparFiltros() {
+    setQuery('');
+    setCategory('Todos');
+    setOrigem('Todos');
+    setTagFiltro('');
+    setOrdem('padrao');
+  }
+
+  /** Valida o formulário de homebrew antes de salvar. */
+  function validarForm(): string {
+    const nome = form.name.trim();
+    if (nome.length < 2) return 'Dê ao homebrew um nome com pelo menos 2 caracteres.';
+    if (nome.length > 80) return 'Use um nome com no máximo 80 caracteres.';
+    const repetida = entries.some(
+      (e) => e.id !== editingId && e.category === form.category && e.name.trim().toLowerCase() === nome.toLowerCase()
+    );
+    if (repetida) return `Já existe um homebrew “${nome}” na categoria ${form.category}. Mude o nome ou edite a entrada existente.`;
+    if (form.category === 'Magia' && !form.efeitoMagia.trim()) return 'Escreva o efeito da magia (o que ela faz na mesa).';
+    if (form.category === 'Regra' && !form.regraEfeito.trim()) return 'Escreva o efeito da regra.';
+    if (form.category === 'Vantagem' && !form.vantagemEfeito.trim()) return 'Escreva o efeito da vantagem.';
+    if (form.category === 'Inimigo' && (form.pool < 1 || form.vit < 1)) return 'Inimigo precisa de Pool e Vitalidade maiores que zero.';
+    if (form.category === 'Arma' && form.danoBase < 0) return 'O dano da arma não pode ser negativo.';
+    return '';
+  }
 
   const customCount = entries.filter((e) => e.custom).length;
   const padroesDesatualizados = useMemo(() => {
@@ -698,23 +741,37 @@ export default function Compendium({ entries, setEntries }: Props) {
     });
     setEditingId(null);
     setShowForm(false);
+    setErroForm('');
+  }
+
+  function salvarForm() {
+    const erro = validarForm();
+    if (erro) {
+      setErroForm(erro);
+      return;
+    }
+    setErroForm('');
+    save(buildEntry(form, editingId ?? uid('home')));
   }
 
   function startNew(cat: CompendiumEntry['category'] = 'Magia') {
     setEditingId(null);
     setForm(blankForm(cat));
+    setErroForm('');
     setShowForm(true);
   }
 
   function editar(entry: CompendiumEntry) {
     setEditingId(entry.id);
     setForm(formFromEntry(entry));
+    setErroForm('');
     setShowForm(true);
   }
 
   function duplicar(entry: CompendiumEntry) {
     setEditingId(null);
     setForm({ ...formFromEntry(entry), name: `${entry.name} (minha versão)` });
+    setErroForm('');
     setShowForm(true);
   }
 
@@ -893,6 +950,7 @@ export default function Compendium({ entries, setEntries }: Props) {
         value={query}
         onChange={(ev) => setQuery(ev.target.value)}
         style={{ marginBottom: 10 }}
+        aria-label="Buscar no compêndio"
       />
 
       <div className="row" style={{ marginBottom: 8 }}>
@@ -907,7 +965,7 @@ export default function Compendium({ entries, setEntries }: Props) {
         ))}
       </div>
 
-      <div className="row" style={{ marginBottom: 14 }}>
+      <div className="row" style={{ marginBottom: 8 }}>
         <button className={`chip ${category === 'Todos' ? 'active' : ''}`} onClick={() => setCategory('Todos')}>
           Todos ({entries.length})
         </button>
@@ -918,9 +976,50 @@ export default function Compendium({ entries, setEntries }: Props) {
         ))}
       </div>
 
+      <div className="row" style={{ marginBottom: 14, gap: 8, alignItems: 'center' }}>
+        <select
+          className="select"
+          style={{ width: 'auto', minWidth: 150 }}
+          value={tagFiltro}
+          onChange={(ev) => setTagFiltro(ev.target.value)}
+          aria-label="Filtrar por etiqueta"
+        >
+          <option value="">Todas as etiquetas</option>
+          {todasTags.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+        <select
+          className="select"
+          style={{ width: 'auto', minWidth: 150 }}
+          value={ordem}
+          onChange={(ev) => setOrdem(ev.target.value as typeof ordem)}
+          aria-label="Ordenar resultado"
+        >
+          <option value="padrao">Ordem do livro</option>
+          <option value="nome">Nome (A–Z)</option>
+          <option value="categoria">Categoria</option>
+        </select>
+        <span className="tiny muted" role="status">
+          {filtered.length} de {entries.length} entrada(s)
+        </span>
+        {temFiltro && (
+          <button className="btn sm ghost" onClick={limparFiltros}>
+            Limpar filtros
+          </button>
+        )}
+      </div>
+
       {showForm && (
         <div className="panel" style={{ borderColor: 'var(--accent)' }}>
           <h3>{editingId ? 'Editar entrada homebrew' : 'Nova entrada homebrew'}</h3>
+          {erroForm && (
+            <div className="hint-box small" role="alert" style={{ color: 'var(--red)', borderColor: 'var(--red)' }}>
+              {erroForm}
+            </div>
+          )}
           <div className="grid g2">
             <label className="field">
               <span>Nome</span>
@@ -939,6 +1038,7 @@ export default function Compendium({ entries, setEntries }: Props) {
                 onChange={(ev) => {
                   const cat = ev.target.value as CompendiumEntry['category'];
                   setForm((prev) => ({ ...blankForm(cat), name: prev.name, tags: prev.tags }));
+                  setErroForm('');
                 }}
               >
                 {CATEGORIES.map((c) => (
@@ -1340,19 +1440,27 @@ export default function Compendium({ entries, setEntries }: Props) {
               placeholder="dano, área, acesso 3"
             />
           </label>
+          {erroForm && !form.name.trim() && (
+            <div className="tiny" style={{ color: 'var(--red)' }}>
+              O nome é obrigatório para salvar.
+            </div>
+          )}
           <div className="row">
             <button
+              type="button"
               className="btn primary"
-              onClick={() => save(buildEntry(form, editingId ?? uid('home')))}
+              onClick={salvarForm}
               disabled={!form.name.trim()}
             >
               Salvar
             </button>
             <button
+              type="button"
               className="btn ghost"
               onClick={() => {
                 setEditingId(null);
                 setShowForm(false);
+                setErroForm('');
               }}
             >
               Cancelar

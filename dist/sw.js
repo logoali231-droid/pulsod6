@@ -1,4 +1,4 @@
-const CACHE = 'pulso-d6-v5';
+const CACHE = 'pulso-d6-v6';
 const MAX_ENTRIES = 80;
 const SHELL = [
   './',

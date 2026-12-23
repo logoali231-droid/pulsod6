@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { Character, Combat, Combatant, CompendiumEntry, Encounter, Enemy, PartyState } from './types';
 import { usePersistentState } from './lib/store';
 import { migrateParty } from './lib/paineis';
 import * as compendiumData from './data/compendium';
 import { DEFAULT_ENTRIES, demoCharacter, migrateCharacter } from './data/compendium';
-import Sheets from './views/Sheets';
-import CombatView from './views/Combat';
-import Encounters from './views/Encounters';
-import Compendium from './views/Compendium';
-import Dice from './views/Dice';
-import Session from './views/Session';
-import Mesa from './views/Mesa';
-import InstallApp from './components/InstallApp';import CustomModules from './views/CustomModules';
+import InstallApp from './components/InstallApp';
+
+const Sheets = lazy(() => import('./views/Sheets'));
+const CombatView = lazy(() => import('./views/Combat'));
+const Encounters = lazy(() => import('./views/Encounters'));
+const Compendium = lazy(() => import('./views/Compendium'));
+const Dice = lazy(() => import('./views/Dice'));
+const Session = lazy(() => import('./views/Session'));
+const Mesa = lazy(() => import('./views/Mesa'));
+const CustomModules = lazy(() => import('./views/CustomModules'));
 import ErrorBoundary from './components/ErrorBoundary';
 import { applyTheme } from './lib/theme';
 import { useCustomModules } from './lib/customModules';
@@ -285,6 +287,7 @@ export default function App() {
           )}
         </div>
         {showCustom && (
+          <Suspense fallback={<div className="empty">Carregando…</div>}>
           <CustomModules
             chars={customModules}
             setChars={setCustomModules}
@@ -310,6 +313,7 @@ export default function App() {
             }}
             onClose={() => setShowCustom(false)}
           />
+          </Suspense>
         )}
         {storageFull && (
           <div className="storage-warn" role="alert">
@@ -343,6 +347,7 @@ export default function App() {
           </div>
         )}
         <ErrorBoundary key={tab}>
+        <Suspense fallback={<div className="empty">Carregando…</div>}>
         {tab === 'fichas' && (
           <Sheets
             chars={chars}
@@ -392,6 +397,7 @@ export default function App() {
           />
         )}
         {tab === 'mesa' && <Mesa chars={chars} setChars={setChars} party={party} setParty={setParty} />}
+        </Suspense>
         </ErrorBoundary>
       </main>
 

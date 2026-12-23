@@ -881,7 +881,7 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
           <button className="btn danger sm" onClick={() => { if (confirm('Encerrar e limpar este combate?')) setCombat(null); }}>Encerrar</button>
         </div>
       </div>
-      {aviso && <div className="hint-box small" style={{ marginBottom: 10 }}>⚠️ {aviso}</div>}
+      {aviso && <div className="hint-box small" style={{ marginBottom: 10 }} role="status" aria-live="polite">⚠️ {aviso}</div>}
 
       <div className="grid g2">
         <div>
@@ -924,7 +924,7 @@ export default function CombatView({ combat, setCombat, chars, setChars, entries
                             return (
                               <span key={cond} className="tag" title={restam > 0 ? `Expira em ${restam} rodada(s)` : 'Até remover'}>
                                 {cond}{restam > 0 ? ` · ${restam}r` : ''}
-                                <button style={{ background: 'none', border: 0, color: 'inherit', padding: 0 }} onClick={() => toggleCondition(cb, cond, false)}>✕</button>
+                                <button aria-label={`Remover condição ${cond}`} style={{ background: 'none', border: 0, color: 'inherit', padding: 0 }} onClick={() => toggleCondition(cb, cond, false)}>✕</button>
                               </span>
                             );
                           })}

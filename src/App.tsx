@@ -241,7 +241,8 @@ export default function App() {
 
   return (
     <div className="app">
-      <aside className="sidebar">
+      <a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
+      <aside className="sidebar" role="navigation" aria-label="Navegação lateral">
         <div className="brand">
           <img className="brand-mark" src="./icon-192.png" alt="" width={42} height={42} />
           <div>
@@ -269,7 +270,7 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="main">
+      <main className="main" id="conteudo">
         <header className="mobile-head">
           <img src="./icon-192.png" alt="" width={30} height={30} />
           <div className="mobile-brand">

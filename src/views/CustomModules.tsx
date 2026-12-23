@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CustomModule } from '../types';
 import { isCustomModule } from '../types';
 import { normalizedCustomKey, sanitizeCustomModules } from '../lib/customModules';
@@ -71,6 +71,14 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key === 'Escape') onClose();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const kee = useMemo(() => normalizedCustomKey(form.name), [form.name]);
   const nomeJaUsado = chars.some((m) => m.key === kee && m.key !== editando);
@@ -253,7 +261,7 @@ export default function CustomModules({ chars, setChars, onDelete, onClose }: Pr
               Módulo homebrew salvo neste aparelho (localStorage). Ele aparece na criação de ficha e na aba Mesa.
             </span>
           </div>
-          <button className="btn sm ghost" onClick={onClose}>
+          <button className="btn sm ghost" onClick={onClose} aria-label="Fechar criador de módulo">
             ✕
           </button>
         </div>

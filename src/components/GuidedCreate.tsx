@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Character, CompendiumEntry, ModuleKey } from '../types';
 import * as rulesData from '../data/rules';
 import { ATTRS, SETTINGS, SKILLS, ATTR_NAMES } from '../data/rules';
@@ -157,6 +157,14 @@ export default function GuidedCreate({ onCreate, onCancel, entries = [] }: Props
       .map((e) => ({ nome: e.name, efeito: e.text })),
   ].filter((v, i, arr) => arr.findIndex((x) => x.nome.trim().toLowerCase() === v.nome.trim().toLowerCase()) === i);
   const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key === 'Escape') onCancel();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
   const [custom] = useCustomModules();
   const modulosTodos: (ModuleDef | CustomModule)[] = [...MODULES, ...custom];
   const [char, setChar] = useState<Character>(() => {
@@ -317,7 +325,7 @@ export default function GuidedCreate({ onCreate, onCancel, entries = [] }: Props
               Passo {step + 1} de {STEPS.length} · {STEPS[step]}
             </span>
           </div>
-          <button className="btn sm ghost" onClick={onCancel}>
+          <button className="btn sm ghost" onClick={onCancel} aria-label="Fechar criação guiada">
             ✕
           </button>
         </div>

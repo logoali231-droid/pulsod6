@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useInstallPrompt } from '../lib/install';
 import type { InstallPlatform } from '../lib/install';
 
@@ -46,6 +46,15 @@ const BANNER_HIDDEN_KEY = 'pulso.install-banner-hidden.v1';
 export default function InstallApp() {
   const { installed, canPrompt, install, platform } = useInstallPrompt();
   const [help, setHelp] = useState(false);
+
+  useEffect(() => {
+    if (!help) return;
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key === 'Escape') setHelp(false);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [help]);
   const [hidden, setHiddenState] = useState(() => {
     try {
       return localStorage.getItem(BANNER_HIDDEN_KEY) === '1';

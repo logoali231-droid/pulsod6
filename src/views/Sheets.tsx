@@ -253,6 +253,40 @@ function SheetEditor({
   const skillMax = poderesOn ? 20 : 5;
   const modulosAtivos = activeModulesFor(char, party.modules, custom);
 
+  async function compartilharFicha() {
+    const linhas = [
+      `FICHA · ${char.name}`,
+      char.concept ? `Conceito: ${char.concept}` : '',
+      char.setting ? `Cenário: ${char.setting}` : '',
+      `Vitalidade ${char.vit}/${max} · ${estado}`,
+      `Atributos: Corpo ${char.attrs.corpo}, Agilidade ${char.attrs.agilidade}, Mente ${char.attrs.mente}, Presença ${char.attrs.presenca}`,
+      `Defesa ${defesa(char)} · Iniciativa ${iniciativa(char)} · Vontade ${vontade(char)}`,
+      char.weapon ? `Arma: ${char.weapon} (dano ${char.weaponDano ?? 0})` : '',
+      char.armor ? `Armadura: ${char.armor} (redução ${char.armorReducao ?? 0})` : '',
+      char.advantages.length ? `Vantagens: ${char.advantages.join('; ')}` : '',
+      char.disadvantages.length ? `Desvantagens: ${char.disadvantages.join('; ')}` : '',
+      (char.rituals ?? []).length ? `Rituais: ${char.rituals.join('; ')}` : '',
+      char.notes ? `Anotações: ${char.notes}` : '',
+    ].filter(Boolean);
+    const texto = linhas.join('\n');
+    const nav = navigator as Navigator & { share?: (data: { title?: string; text?: string }) => Promise<void> };
+    if (typeof nav.share === 'function') {
+      try {
+        await nav.share({ title: `Pulso d6 — ${char.name}`, text: texto });
+        setNota('Ficha compartilhada.');
+        return;
+      } catch {
+        /* usuário cancelou ou share falhou: tenta copiar */
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(texto);
+      setNota('Resumo da ficha copiado. Cole onde quiser. Para PDF, use “🖨️ PDF”.');
+    } catch {
+      setNota('Não deu para compartilhar nem copiar neste aparelho. Use “🖨️ PDF”.');
+    }
+  }
+
   function setAttr(key: keyof Character['attrs'], value: number) {
     const novo = clamp(value, 1, attrMax);
     const attrs = { ...char.attrs, [key]: novo };
@@ -342,7 +376,7 @@ function SheetEditor({
     <>
       <div className="view-head">
         <div className="row" style={{ gap: 10 }}>
-          <button className="btn ghost sm" onClick={onBack}>← Fichas</button>
+          <button className="btn ghost sm" onClick={onBack} aria-label="Voltar para a lista de fichas">← Fichas</button>
           <div>
             <h2 style={{ marginBottom: 0 }}>{char.name}</h2>
             <span className="tiny muted">
@@ -364,6 +398,7 @@ function SheetEditor({
           </button>
           <button className="btn sm" onClick={onStartCombat}>⚔️ Combate</button>
           <button className="btn sm" onClick={() => window.print()}>🖨️ PDF</button>
+          <button className="btn sm" onClick={() => void compartilharFicha()} title="Compartilhar o resumo da ficha">📤 Compartilhar</button>
           <button className="btn sm" onClick={onDuplicate}>Duplicar</button>
           <button className="btn danger sm" onClick={onRemove}>Apagar</button>
         </div>
